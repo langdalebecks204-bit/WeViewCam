@@ -77,7 +77,11 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     private SeekBar seekbarPtzSpeed;
     private TextView tvSpeedLabel;
 
-    private boolean is4Split = true;
+    private static final String PREFS_NAME = "weviewcam_prefs";
+    private static final String KEY_LIVE_IS_4_SPLIT = "key_live_is_4_split";
+    private static final String STATE_IS_4_SPLIT = "state_is_4_split";
+
+    private boolean is4Split = false;
     private int currentStreamType = 1; // 0-main, 1-sub (default to sub-stream for multi-split fluency)
     private boolean isRecording = false;
     private int ptzSpeed = 4;
@@ -85,6 +89,14 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     private DeviceManager deviceManager;
     private final List<ChannelInfo> allChannels = new ArrayList<>();
     private final Map<String, BaseDeviceAdapter> adapterCache = new HashMap<>();
+    private java.util.concurrent.ExecutorService playExecutor;
+
+    private synchronized java.util.concurrent.ExecutorService getPlayExecutor() {
+        if (playExecutor == null || playExecutor.isShutdown() || playExecutor.isTerminated()) {
+            playExecutor = java.util.concurrent.Executors.newCachedThreadPool();
+        }
+        return playExecutor;
+    }
     private final android.os.Handler statsHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable statsRunnable = new Runnable() {
         @Override
@@ -104,6 +116,13 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         deviceManager = DeviceManager.getInstance(requireContext());
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_IS_4_SPLIT)) {
+            is4Split = savedInstanceState.getBoolean(STATE_IS_4_SPLIT, false);
+        } else {
+            is4Split = requireContext()
+                    .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    .getBoolean(KEY_LIVE_IS_4_SPLIT, false);
+        }
 
         initViews(view);
         setupViewports();
@@ -112,6 +131,12 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         deviceManager.addOnDeviceChangeListener(deviceChangeListener);
         statsHandler.removeCallbacks(statsRunnable);
         statsHandler.postDelayed(statsRunnable, 1000);
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_IS_4_SPLIT, is4Split);
     }
 
     private void updateAllViewportStats() {
@@ -139,6 +164,12 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     @Override
     public void onResume() {
         super.onResume();
+        if (getContext() != null) {
+            is4Split = getContext()
+                    .getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    .getBoolean(KEY_LIVE_IS_4_SPLIT, is4Split);
+        }
+        applySplitMode(is4Split, false);
         loadChannels();
     }
 
@@ -176,7 +207,27 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         seekbarPtzSpeed = root.findViewById(R.id.seekbar_ptz_speed);
         tvSpeedLabel = root.findViewById(R.id.tv_speed_label);
 
+        applySplitMode(is4Split, false);
         updateOrientationLayout(getResources().getConfiguration().orientation);
+    }
+
+    private void applySplitMode(boolean use4Split, boolean persist) {
+        is4Split = use4Split;
+        if (persist && getContext() != null) {
+            getContext().getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(KEY_LIVE_IS_4_SPLIT, use4Split)
+                    .apply();
+        }
+        if (btnToggleSplit != null) {
+            btnToggleSplit.setText(use4Split ? "四分屏" : "单画面");
+        }
+        if (gridLayout4 != null) {
+            gridLayout4.setVisibility(use4Split ? View.VISIBLE : View.GONE);
+        }
+        if (viewportSingle != null) {
+            viewportSingle.setVisibility(use4Split ? View.GONE : View.VISIBLE);
+        }
     }
 
     private void setupViewports() {
@@ -211,7 +262,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         viewportSingle.setViewportIndex(-1);
         viewportSingle.setOnViewportClickListener(listener);
 
-        selectViewport(viewports[0]);
+        selectViewport(is4Split ? viewports[0] : viewportSingle);
     }
 
     private void selectViewport(SurveillanceSurfaceView viewport) {
@@ -376,10 +427,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     private void toggleMaximizeViewport(SurveillanceSurfaceView viewport) {
         if (is4Split) {
             // Maximize clicked viewport
-            is4Split = false;
-            btnToggleSplit.setText("单画面");
-            gridLayout4.setVisibility(View.GONE);
-            viewportSingle.setVisibility(View.VISIBLE);
+            applySplitMode(false, true);
             boolean wasPlaying = viewport.getPlayHandle() >= 0;
             viewportSingle.setChannelInfo(viewport.getChannelInfo());
             selectViewport(viewportSingle);
@@ -388,11 +436,8 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             }
         } else {
             // Restore to 4-split
-            is4Split = true;
-            btnToggleSplit.setText("四分屏");
+            applySplitMode(true, true);
             boolean wasPlaying = viewportSingle.getPlayHandle() >= 0;
-            viewportSingle.setVisibility(View.GONE);
-            gridLayout4.setVisibility(View.VISIBLE);
             selectViewport(viewports[0]);
             if (wasPlaying && viewports[0].getChannelInfo() != null) {
                 startPlayOnViewport(viewports[0], viewports[0].getChannelInfo());
@@ -561,7 +606,12 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         // Assign first 4 channels to viewports WITHOUT auto-playing video
         for (int i = 0; i < 4 && i < allChannels.size(); i++) {
             ChannelInfo ch = allChannels.get(i);
-            viewports[i].setChannelInfo(ch);
+            if (viewports[i] != null && viewports[i].getChannelInfo() == null) {
+                viewports[i].setChannelInfo(ch);
+            }
+        }
+        if (viewportSingle != null && viewportSingle.getChannelInfo() == null && !allChannels.isEmpty()) {
+            viewportSingle.setChannelInfo(allChannels.get(0));
         }
 
         if (activeViewport != null) {
@@ -638,15 +688,23 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
     private void stopPlayOnViewport(SurveillanceSurfaceView viewport) {
         if (viewport == null) return;
-        int handle = viewport.getPlayHandle();
+        final int handle = viewport.getPlayHandle();
+        final ChannelInfo info = viewport.getChannelInfo();
         if (handle >= 0) {
-            if (viewport.getChannelInfo() != null) {
-                BaseDeviceAdapter adapter = getAdapterForDevice(viewport.getChannelInfo().getDeviceId());
-                if (adapter != null) {
-                    adapter.stopRealPlay(handle);
-                }
-            }
             viewport.setPlayHandle(-1);
+            if (info != null) {
+                final String devId = info.getDeviceId();
+                getPlayExecutor().execute(() -> {
+                    try {
+                        BaseDeviceAdapter adapter = adapterCache.get(devId);
+                        if (adapter != null) {
+                            adapter.stopRealPlay(handle);
+                        }
+                    } catch (Throwable t) {
+                        AppLogger.w(MODULE, "stopRealPlay 异常: " + t.getMessage());
+                    }
+                });
+            }
         }
         updateLivePlayButtonState();
         updatePlayAllButtonState();
@@ -666,10 +724,14 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     private void updatePlayAllButtonState() {
         if (btnPlayAll == null || getContext() == null) return;
         boolean anyPlaying = false;
-        for (SurveillanceSurfaceView vp : viewports) {
-            if (vp != null && vp.getPlayHandle() >= 0) {
-                anyPlaying = true;
-                break;
+        if (!is4Split) {
+            anyPlaying = viewportSingle != null && viewportSingle.getPlayHandle() >= 0;
+        } else {
+            for (SurveillanceSurfaceView vp : viewports) {
+                if (vp != null && vp.getPlayHandle() >= 0) {
+                    anyPlaying = true;
+                    break;
+                }
             }
         }
         btnPlayAll.setText(anyPlaying ? "全部停止" : "全部播放");
@@ -690,23 +752,62 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             updateChannelSelectButton(ch);
         }
 
+        if (!ch.isOnline()) {
+            if (getContext() != null) {
+                Toast.makeText(getContext(), "通道 [" + ch.getName() + "] 当前离线，无法播放", Toast.LENGTH_SHORT).show();
+            }
+            updateLivePlayButtonState();
+            updatePlayAllButtonState();
+            return;
+        }
+
         viewport.postDelayed(() -> {
-            if (viewport.getChannelInfo() == ch && viewport.isSurfaceReady()) {
-                BaseDeviceAdapter adapter = getAdapterForDevice(ch.getDeviceId());
-                if (adapter != null) {
-                    int handle = adapter.startRealPlay(ch.getChannelNo(), viewport.getHolder(), currentStreamType);
-                    viewport.setPlayHandle(handle);
+            if (!isAdded() || viewport.getChannelInfo() != ch || !viewport.isSurfaceReady()) {
+                return;
+            }
+            final android.view.SurfaceHolder holder = viewport.getHolder();
+            final int streamType = currentStreamType;
+            getPlayExecutor().execute(() -> {
+                int handle = -1;
+                try {
+                    BaseDeviceAdapter adapter = getAdapterForDevice(ch.getDeviceId());
+                    if (adapter != null && adapter.isLoggedIn()) {
+                        handle = adapter.startRealPlay(ch.getChannelNo(), holder, streamType);
+                    }
+                } catch (Throwable t) {
+                    AppLogger.e(MODULE, "后台起流异常: " + t.getMessage(), t);
+                    handle = -1;
+                }
+                final int finalHandle = handle;
+                statsHandler.post(() -> {
+                    if (!isAdded() || viewport.getChannelInfo() != ch) {
+                        if (finalHandle >= 0) {
+                            BaseDeviceAdapter ad = adapterCache.get(ch.getDeviceId());
+                            if (ad != null) {
+                                getPlayExecutor().execute(() -> ad.stopRealPlay(finalHandle));
+                            }
+                        }
+                        return;
+                    }
+                    viewport.setPlayHandle(finalHandle);
                     updateLivePlayButtonState();
                     updatePlayAllButtonState();
-                }
-            }
+                    if (finalHandle < 0 && getContext() != null) {
+                        Toast.makeText(getContext(), "播放失败: 通道 [" + ch.getName() + "] 离线或连接超时", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            });
         }, 150);
     }
 
-    private BaseDeviceAdapter getAdapterForDevice(String deviceId) {
+    private synchronized BaseDeviceAdapter getAdapterForDevice(String deviceId) {
         if (deviceId == null) return null;
         if (adapterCache.containsKey(deviceId)) {
-            return adapterCache.get(deviceId);
+            BaseDeviceAdapter cached = adapterCache.get(deviceId);
+            if (cached != null && !cached.isLoggedIn()) {
+                cached.login();
+            }
+            return cached;
         }
         DeviceInfo dev = deviceManager.getDevice(deviceId);
         if (dev != null) {
@@ -930,19 +1031,40 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-        statsHandler.removeCallbacks(statsRunnable);
+        statsHandler.removeCallbacksAndMessages(null);
         if (deviceManager != null) {
             deviceManager.removeOnDeviceChangeListener(deviceChangeListener);
         }
+        final List<Runnable> cleanupTasks = new ArrayList<>();
         for (SurveillanceSurfaceView vp : viewports) {
-            if (vp != null && vp.getPlayHandle() >= 0) {
-                BaseDeviceAdapter adapter = getAdapterForDevice(vp.getChannelInfo() != null ? vp.getChannelInfo().getDeviceId() : null);
-                if (adapter != null) adapter.stopRealPlay(vp.getPlayHandle());
+            if (vp != null && vp.getPlayHandle() >= 0 && vp.getChannelInfo() != null) {
+                final int h = vp.getPlayHandle();
+                final BaseDeviceAdapter ad = adapterCache.get(vp.getChannelInfo().getDeviceId());
+                vp.setPlayHandle(-1);
+                if (ad != null) cleanupTasks.add(() -> ad.stopRealPlay(h));
             }
         }
-        for (BaseDeviceAdapter ad : adapterCache.values()) {
-            ad.logout();
+        if (viewportSingle != null && viewportSingle.getPlayHandle() >= 0 && viewportSingle.getChannelInfo() != null) {
+            final int h = viewportSingle.getPlayHandle();
+            final BaseDeviceAdapter ad = adapterCache.get(viewportSingle.getChannelInfo().getDeviceId());
+            viewportSingle.setPlayHandle(-1);
+            if (ad != null) cleanupTasks.add(() -> ad.stopRealPlay(h));
         }
+        final List<BaseDeviceAdapter> adaptersToLogout = new ArrayList<>(adapterCache.values());
         adapterCache.clear();
+        if (playExecutor != null) {
+            playExecutor.shutdownNow();
+            playExecutor = null;
+        }
+        if (!cleanupTasks.isEmpty() || !adaptersToLogout.isEmpty()) {
+            new Thread(() -> {
+                for (Runnable r : cleanupTasks) {
+                    try { r.run(); } catch (Throwable ignored) {}
+                }
+                for (BaseDeviceAdapter ad : adaptersToLogout) {
+                    try { ad.logout(); } catch (Throwable ignored) {}
+                }
+            }, "LiveViewCleanup").start();
+        }
     }
 }

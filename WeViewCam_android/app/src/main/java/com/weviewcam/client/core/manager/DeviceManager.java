@@ -334,30 +334,35 @@ public class DeviceManager {
             }
         }
 
-        // Initialize default configuration matching Ubuntu version
-        initDefaultDevices();
-        saveDevices();
+        AppLogger.i(MODULE, "未找到已保存设备配置，保持空设备列表");
     }
 
-    private void initDefaultDevices() {
-        DeviceInfo demoDev = new DeviceInfo(
-                "hik_demo_01",
-                "海康威视演示设备",
-                "192.168.1.64",
-                8000,
-                "admin",
-                "",
-                ProtocolType.HIKVISION
-        );
-
-        List<ChannelInfo> channels = new ArrayList<>();
-        channels.add(new ChannelInfo(1, "通道 1 - 主大门球机", true, true, demoDev.getDeviceId()));
-        channels.add(new ChannelInfo(2, "通道 2 - 停车场出入口", true, false, demoDev.getDeviceId()));
-        channels.add(new ChannelInfo(3, "通道 3 - 办公大楼大厅", true, false, demoDev.getDeviceId()));
-        channels.add(new ChannelInfo(4, "通道 4 - 园区周界围栏", true, false, demoDev.getDeviceId()));
-
-        demoDev.setChannels(channels);
-        devices.add(demoDev);
+    private static void mergeChannelPreferences(List<ChannelInfo> existingChannels, List<ChannelInfo> incomingChannels) {
+        if (incomingChannels == null) return;
+        Map<Integer, ChannelInfo> existingMap = new HashMap<>();
+        if (existingChannels != null) {
+            for (ChannelInfo oldCh : existingChannels) {
+                if (oldCh != null) {
+                    existingMap.put(oldCh.getChannelNo(), oldCh);
+                }
+            }
+        }
+        for (ChannelInfo newCh : incomingChannels) {
+            if (newCh == null) continue;
+            ChannelInfo oldCh = existingMap.get(newCh.getChannelNo());
+            if (oldCh != null) {
+                if (oldCh.getName() != null && !oldCh.getName().trim().isEmpty()) {
+                    newCh.setName(oldCh.getName());
+                }
+                if (oldCh.isEnabled()) {
+                    newCh.setEnabled(newCh.isEnabled());
+                } else {
+                    boolean wasInactive = !oldCh.isOnline();
+                    boolean nowActive = newCh.isOnline() && newCh.isEnabled();
+                    newCh.setEnabled(wasInactive && nowActive);
+                }
+            }
+        }
     }
 
     /**
@@ -381,27 +386,10 @@ public class DeviceManager {
                     AppLogger.i(MODULE, "[TEST_CONN 5] 登录成功，准备探测通道...");
                     List<ChannelInfo> chs = adapter.getChannels();
                     AppLogger.i(MODULE, "[TEST_CONN 5.1] 通道探测结果数量: " + (chs != null ? chs.size() : 0));
-                    if (chs == null || chs.isEmpty()) {
+                    if (chs == null) {
                         chs = new ArrayList<>();
-                        chs.add(new ChannelInfo(1, "通道 1", true, false, device.getDeviceId()));
                     }
-                    
-                    // Preserve existing custom names and enabled/disabled preferences
-                    Map<Integer, ChannelInfo> existingMap = new HashMap<>();
-                    if (device.getChannels() != null) {
-                        for (ChannelInfo oldCh : device.getChannels()) {
-                            existingMap.put(oldCh.getChannelNo(), oldCh);
-                        }
-                    }
-                    for (ChannelInfo newCh : chs) {
-                        ChannelInfo oldCh = existingMap.get(newCh.getChannelNo());
-                        if (oldCh != null) {
-                            if (oldCh.getName() != null && !oldCh.getName().trim().isEmpty()) {
-                                newCh.setName(oldCh.getName());
-                            }
-                            newCh.setEnabled(oldCh.isEnabled());
-                        }
-                    }
+                    mergeChannelPreferences(device.getChannels(), chs);
 
                     finalChannels.addAll(chs);
                     device.setConnected(true);
@@ -455,21 +443,7 @@ public class DeviceManager {
                         if (ok) {
                             List<ChannelInfo> chs = adapter.getChannels();
                             if (chs != null && !chs.isEmpty()) {
-                                Map<Integer, ChannelInfo> existingMap = new HashMap<>();
-                                if (dev.getChannels() != null) {
-                                    for (ChannelInfo oldCh : dev.getChannels()) {
-                                        existingMap.put(oldCh.getChannelNo(), oldCh);
-                                    }
-                                }
-                                for (ChannelInfo newCh : chs) {
-                                    ChannelInfo oldCh = existingMap.get(newCh.getChannelNo());
-                                    if (oldCh != null) {
-                                        if (oldCh.getName() != null && !oldCh.getName().trim().isEmpty()) {
-                                            newCh.setName(oldCh.getName());
-                                        }
-                                        newCh.setEnabled(oldCh.isEnabled());
-                                    }
-                                }
+                                mergeChannelPreferences(dev.getChannels(), chs);
                                 dev.setChannels(chs);
                             }
                             dev.setConnected(true);
