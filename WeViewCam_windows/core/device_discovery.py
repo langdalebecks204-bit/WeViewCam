@@ -1,0 +1,866 @@
+# -*- coding: utf-8 -*-
+"""
+Unified LAN device discovery, activation, IP modification, and factory reset layer
+supporting Hikvision SADP (with official Sadp.dll), Dahua NetSDK search, and ONVIF WS-Discovery.
+"""
+
+import base64
+import ctypes
+from dataclasses import dataclass
+import ipaddress
+import logging
+import os
+import re
+import socket
+import struct
+import sys
+import time
+from typing import Any, Callable, List, Optional, Tuple
+import urllib.request
+import uuid
+
+logger = logging.getLogger("VMS.DeviceDiscovery")
+
+SADP_MULTICAST_IP = "239.255.255.250"
+SADP_PORT = 37020
+ONVIF_MULTICAST_IP = "239.255.255.250"
+ONVIF_PORT = 3702
+
+_DAHUA_SDK_READY = False
+_DAHUA_NETSDK = None
+_HIK_SADP_DLL = None
+
+
+def _app_base_dir() -> str:
+    """Return runtime root directory (compatible with source tree and PyInstaller onedir)."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass and os.path.isdir(meipass):
+        return meipass
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+class _SADP_DEVICE_INFO(ctypes.Structure):
+    _fields_ = [
+        ("szSeries", ctypes.c_char * 12),
+        ("szSerialNO", ctypes.c_char * 48),
+        ("szMAC", ctypes.c_char * 20),
+        ("szIPv4Address", ctypes.c_char * 16),
+        ("szIPv4SubnetMask", ctypes.c_char * 16),
+        ("dwDeviceType", ctypes.c_uint32),
+        ("dwPort", ctypes.c_uint32),
+        ("dwNumberOfEncoders", ctypes.c_uint32),
+        ("dwNumberOfHardDisk", ctypes.c_uint32),
+        ("szDeviceSoftwareVersion", ctypes.c_char * 48),
+        ("szDSPVersion", ctypes.c_char * 48),
+        ("szBootTime", ctypes.c_char * 48),
+        ("iResult", ctypes.c_int32),
+        ("szDevDesc", ctypes.c_char * 24),
+        ("szOEMinfo", ctypes.c_char * 24),
+        ("szIPv4Gateway", ctypes.c_char * 16),
+        ("szIPv6Address", ctypes.c_char * 46),
+        ("szIPv6Gateway", ctypes.c_char * 46),
+        ("byIPv6MaskLen", ctypes.c_ubyte),
+        ("bySupport", ctypes.c_ubyte),
+        ("byDhcpEnabled", ctypes.c_ubyte),
+        ("byDeviceAbility", ctypes.c_ubyte),
+        ("wHttpPort", ctypes.c_uint16),
+        ("wDigitalChannelNum", ctypes.c_uint16),
+        ("szCmsIPv4", ctypes.c_char * 16),
+        ("wCmsPort", ctypes.c_uint16),
+        ("byOEMCode", ctypes.c_ubyte),
+        ("byActivated", ctypes.c_ubyte),
+        ("szBaseDesc", ctypes.c_char * 24),
+        ("bySupport1", ctypes.c_ubyte),
+        ("byHCVersion", ctypes.c_ubyte),
+        ("byRes", ctypes.c_ubyte * 102),
+    ]
+
+
+class _SADP_DEV_NET_PARAM(ctypes.Structure):
+    _fields_ = [
+        ("szIPv4Address", ctypes.c_char * 16),
+        ("szIPv4SubNetMask", ctypes.c_char * 16),
+        ("szIPv4Gateway", ctypes.c_char * 16),
+        ("szIPv6Address", ctypes.c_char * 128),
+        ("szIPv6Gateway", ctypes.c_char * 128),
+        ("wPort", ctypes.c_uint16),
+        ("byIPv6MaskLen", ctypes.c_ubyte),
+        ("byDhcpEnable", ctypes.c_ubyte),
+        ("wHttpPort", ctypes.c_uint16),
+        ("byRes", ctypes.c_ubyte * 126),
+    ]
+
+
+def _sadp_err_desc(err: int) -> str:
+    return {
+        2001: "未初始化",
+        2002: "网络超时/设备未响应",
+        2003: "设备不存在（请先重新扫描）",
+        2004: "内存不足",
+        2005: "参数错误",
+        2006: "未开启服务",
+        2007: "密码格式不符合要求",
+        2008: "设备已激活",
+        2009: "管理员密码错误",
+        2010: "设备未激活",
+        2011: "操作被拒绝/超时",
+        2014: "该IP已被局域网其他设备占用",
+    }.get(err, f"错误码 {err}")
+
+
+def _load_hik_sadp_dll(log_cb: Optional[Callable[[str], None]] = None):
+    global _HIK_SADP_DLL
+    if _HIK_SADP_DLL is not None:
+        return _HIK_SADP_DLL
+    base = _app_base_dir()
+    candidates = [
+        os.path.join(base, "sdk", "hikvision", "win64", "Sadp.dll"),
+        os.path.join(base, "sdk", "hikvision", "Sadp.dll"),
+        r"C:\Program Files\HiToolsDelivery\client\Sadp.dll",
+    ]
+    for p in candidates:
+        if os.path.isfile(p):
+            try:
+                if hasattr(os, "add_dll_directory"):
+                    os.add_dll_directory(os.path.dirname(p))
+                dll = ctypes.WinDLL(p)
+                _HIK_SADP_DLL = dll
+                if log_cb:
+                    log_cb(f"[HikSADP] 已加载官方 Sadp.dll ({p})")
+                return dll
+            except Exception as exc:
+                if log_cb:
+                    log_cb(f"[HikSADP] 加载 Sadp.dll 失败: {exc}")
+    return None
+
+
+@dataclass
+class DiscoveredDevice:
+    mac: str = ""
+    serial_no: str = ""
+    vendor: str = ""
+    model: str = ""
+    firmware: str = ""
+    ip: str = ""
+    port: int = 8000
+    http_port: int = 80
+    netmask: str = "255.255.255.0"
+    gateway: str = ""
+    activated: bool = True
+    dhcp: bool = False
+    encrypted_sadp: bool = False
+    ipv6_address: str = "::"
+    ipv6_gateway: str = "::"
+    ipv6_mask_len: int = 0
+    protocol: str = "hikvision"  # hikvision / dahua / onvif
+    discovered_via: str = "SADP"  # SADP / DAHUA / ONVIF
+    raw_handle: Any = None
+
+    def unique_key(self) -> str:
+        if self.mac:
+            return self.mac.strip().upper().replace("-", ":")
+        if self.serial_no:
+            return self.serial_no.strip()
+        return f"{self.protocol}:{self.ip}:{self.port}"
+
+
+def list_local_ipv4_nics() -> List[str]:
+    """Return all non-loopback local IPv4 addresses on this machine."""
+    ips: List[str] = []
+    try:
+        hostname = socket.gethostname()
+        for info in socket.getaddrinfo(hostname, None, socket.AF_INET):
+            ip = info[4][0]
+            if ip and not ip.startswith("127.") and not ip.startswith("169.254.") and ip not in ips:
+                ips.append(ip)
+    except Exception:
+        pass
+    return ips
+
+
+def allocate_sequential_ips(start_ip: str, count: int) -> List[str]:
+    """Generate `count` sequential IPv4 addresses starting from `start_ip`."""
+    if count <= 0:
+        return []
+    addr = ipaddress.IPv4Address(start_ip.strip())
+    return [str(addr + idx) for idx in range(count)]
+
+
+def _extract_xml_tag(xml: str, tag: str) -> str:
+    m = re.search(rf"<{tag}>([^<]*)</{tag}>", xml, re.IGNORECASE)
+    return m.group(1).strip() if m else ""
+
+
+def _extract_xml_tag_ns(xml: str, local_tag: str) -> str:
+    m = re.search(
+        rf"<(?:[a-zA-Z0-9_]+:)?{local_tag}>([^<]*)</(?:[a-zA-Z0-9_]+:)?{local_tag}>",
+        xml,
+        re.IGNORECASE,
+    )
+    return m.group(1).strip() if m else ""
+
+
+def _parse_int(raw: str, default: int) -> int:
+    try:
+        return int(raw.strip()) if raw and raw.strip() else default
+    except ValueError:
+        return default
+
+
+def parse_hikvision_sadp_xml(xml: str) -> Optional[DiscoveredDevice]:
+    """Parse a Hikvision SADP ProbeMatch XML response."""
+    if not xml or ("<ProbeMatch>" not in xml and "<MAC>" not in xml and "<IPv4Address>" not in xml):
+        return None
+    dev = DiscoveredDevice(
+        mac=_extract_xml_tag(xml, "MAC"),
+        serial_no=_extract_xml_tag(xml, "DeviceSN"),
+        vendor="海康威视",
+        model=_extract_xml_tag(xml, "DeviceDescription") or "Hikvision Device",
+        firmware=_extract_xml_tag(xml, "SoftwareVersion"),
+        ip=_extract_xml_tag(xml, "IPv4Address"),
+        port=_parse_int(_extract_xml_tag(xml, "CommandPort"), 8000),
+        http_port=_parse_int(_extract_xml_tag(xml, "HttpPort"), 80),
+        netmask=_extract_xml_tag(xml, "IPv4SubnetMask") or "255.255.255.0",
+        gateway=_extract_xml_tag(xml, "IPv4Gateway"),
+        ipv6_address=_extract_xml_tag(xml, "IPv6Address") or "::",
+        ipv6_gateway=_extract_xml_tag(xml, "IPv6Gateway") or "::",
+        ipv6_mask_len=_parse_int(_extract_xml_tag(xml, "IPv6MaskLen"), 0),
+        protocol="hikvision",
+        discovered_via="SADP",
+    )
+    act = _extract_xml_tag(xml, "Activated")
+    if act:
+        dev.activated = act.lower() in ("true", "1")
+    dhcp = _extract_xml_tag(xml, "DHCP")
+    if dhcp:
+        dev.dhcp = dhcp.lower() in ("true", "1")
+    enc = _extract_xml_tag(xml, "Encrypt")
+    if enc:
+        dev.encrypted_sadp = enc.lower() in ("true", "1")
+    if not dev.ip and not dev.mac:
+        return None
+    return dev
+
+
+def parse_onvif_probe_match_xml(xml: str) -> Optional[DiscoveredDevice]:
+    """Parse an ONVIF WS-Discovery ProbeMatches SOAP response."""
+    if not xml or "XAddrs" not in xml:
+        return None
+    xaddrs = _extract_xml_tag_ns(xml, "XAddrs")
+    if not xaddrs:
+        return None
+    first_url = xaddrs.strip().split()[0]
+    m = re.search(r"https?://([^/:]+)(?::(\d+))?", first_url)
+    if not m:
+        return None
+    ip = m.group(1)
+    port = _parse_int(m.group(2) or "", 80)
+    scopes = _extract_xml_tag_ns(xml, "Scopes")
+    nm = re.search(r"onvif://www\.onvif\.org/name/([^\s<]+)", scopes)
+    model = nm.group(1).replace("%20", " ") if nm else "ONVIF 设备"
+    return DiscoveredDevice(
+        vendor="ONVIF",
+        model=model,
+        ip=ip,
+        port=port,
+        http_port=port,
+        activated=True,
+        protocol="onvif",
+        discovered_via="ONVIF",
+    )
+
+
+def _send_multicast_per_nic(
+    group_ip: str,
+    port: int,
+    payload: bytes,
+    timeout: float,
+    nic_ips: Optional[List[str]] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> List[Tuple[bytes, Tuple[str, int]]]:
+    """Bind one UDP socket per NIC IP so Windows never routes multicast out of the wrong adapter."""
+    target_nics = nic_ips if nic_ips else (list_local_ipv4_nics() or ["0.0.0.0"])
+    sockets: List[socket.socket] = []
+    responses: List[Tuple[bytes, Tuple[str, int]]] = []
+
+    for local_ip in target_nics:
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, struct.pack("b", 4))
+            try:
+                sock.bind((local_ip, port))
+            except OSError:
+                sock.bind((local_ip, 0))
+            if local_ip != "0.0.0.0":
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(local_ip))
+                try:
+                    mreq = socket.inet_aton(group_ip) + socket.inet_aton(local_ip)
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+                except Exception:
+                    pass
+            sock.settimeout(0.15)
+            sock.sendto(payload, (group_ip, port))
+            try:
+                sock.sendto(payload, ("255.255.255.255", port))
+            except Exception:
+                pass
+            sockets.append(sock)
+            if log_cb:
+                log_cb(f"[UDP] 已从网卡 {local_ip}:{port} 发送组播/广播探测 -> {group_ip}:{port}")
+        except Exception as exc:
+            if log_cb:
+                log_cb(f"[UDP] 网卡 {local_ip}:{port} 绑定/发送失败: {exc}")
+
+    deadline = time.monotonic() + max(0.5, timeout)
+    try:
+        while time.monotonic() < deadline and sockets:
+            for sock in sockets:
+                try:
+                    data, addr = sock.recvfrom(16384)
+                    responses.append((data, addr))
+                except socket.timeout:
+                    continue
+                except Exception:
+                    continue
+    finally:
+        for sock in sockets:
+            try:
+                sock.close()
+            except Exception:
+                pass
+    return responses
+
+
+def _ensure_dahua_sdk(log_cb: Optional[Callable[[str], None]] = None) -> bool:
+    global _DAHUA_SDK_READY, _DAHUA_NETSDK
+    if _DAHUA_SDK_READY:
+        return True
+    base = _app_base_dir()
+    sdk_dir = os.path.join(base, "sdk", "dahua", "win64")
+    if os.path.isdir(sdk_dir):
+        if base not in sys.path:
+            sys.path.insert(0, base)
+        if hasattr(os, "add_dll_directory"):
+            try:
+                os.add_dll_directory(sdk_dir)
+            except Exception:
+                pass
+        try:
+            from adapters.dahua.NetSDK.NetSDK import NetClient
+
+            nc = NetClient()
+            if getattr(nc, "sdk", None) is not None:
+                nc.InitEx()
+                _DAHUA_NETSDK = nc
+                _DAHUA_SDK_READY = True
+                if log_cb:
+                    log_cb(f"[Dahua] 已加载 dhnetsdk.dll ({sdk_dir})")
+                return True
+        except Exception as exc:
+            if log_cb:
+                log_cb(f"[Dahua] 加载 dhnetsdk.dll 失败: {exc}")
+    return False
+
+
+def discover_hikvision_sadp(
+    timeout: float = 2.0,
+    nic_ips: Optional[List[str]] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> List[DiscoveredDevice]:
+    probe_uuid = str(uuid.uuid4()).upper()
+    xml = (
+        f'<?xml version="1.0" encoding="utf-8"?>'
+        f"<Probe><Uuid>{probe_uuid}</Uuid><Types>inquiry</Types></Probe>"
+    ).encode("utf-8")
+    devices: List[DiscoveredDevice] = []
+    for raw, addr in _send_multicast_per_nic(SADP_MULTICAST_IP, SADP_PORT, xml, timeout, nic_ips, log_cb):
+        dev = parse_hikvision_sadp_xml(raw.decode("utf-8", errors="replace"))
+        if dev:
+            if not dev.ip and addr:
+                dev.ip = addr[0]
+            devices.append(dev)
+    return devices
+
+
+def discover_dahua(
+    timeout: float = 2.0,
+    nic_ip: Optional[str] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> List[DiscoveredDevice]:
+    if not _ensure_dahua_sdk(log_cb):
+        return []
+
+    found: List[DiscoveredDevice] = []
+    try:
+        from adapters.dahua.NetSDK.SDK_Callback import fSearchDevicesCBEx
+        from adapters.dahua.NetSDK.SDK_Struct import NET_IN_STARTSERACH_DEVICE, NET_OUT_STARTSERACH_DEVICE
+
+        @fSearchDevicesCBEx
+        def _cb(lSearchHandle, pDevNetInfo, pUserData):
+            if not pDevNetInfo:
+                return
+            info = pDevNetInfo.contents.stuDevInfo
+            ip = bytes(info.szIP).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+            mac = bytes(info.szMac).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+            sn = bytes(info.szSerialNo).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+            model = bytes(info.szDetailType).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+            if not model:
+                model = bytes(info.szDeviceType).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+            mask = bytes(info.szSubmask).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip() or "255.255.255.0"
+            gw = bytes(info.szGateway).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
+            activated = (int(info.byInitStatus) & 0x01) != 0 or int(info.byInitStatus) == 1
+            found.append(
+                DiscoveredDevice(
+                    mac=mac,
+                    serial_no=sn,
+                    vendor="大华股份",
+                    model=model or "Dahua Device",
+                    ip=ip,
+                    port=int(info.nPort or 37777),
+                    http_port=int(info.nHttpPort or 80),
+                    netmask=mask,
+                    gateway=gw,
+                    activated=activated,
+                    dhcp=bool(info.bDhcpEn),
+                    protocol="dahua",
+                    discovered_via="DAHUA",
+                    raw_handle=info,
+                )
+            )
+
+        in_buf = NET_IN_STARTSERACH_DEVICE()
+        in_buf.dwSize = ctypes.sizeof(in_buf)
+        in_buf.cbSearchDevices = _cb
+        if nic_ip and nic_ip != "0.0.0.0":
+            in_buf.szLocalIp = nic_ip.encode("utf-8")[:63]
+        out_buf = NET_OUT_STARTSERACH_DEVICE()
+        out_buf.dwSize = ctypes.sizeof(out_buf)
+
+        handle = _DAHUA_NETSDK.StartSearchDevicesEx(in_buf, out_buf)
+        if handle:
+            time.sleep(max(1.0, timeout))
+            _DAHUA_NETSDK.StopSearchDevices(handle)
+        if log_cb:
+            log_cb(f"[Dahua] 搜索完成，命中 {len(found)} 条")
+    except Exception as exc:
+        if log_cb:
+            log_cb(f"[Dahua] 搜索异常: {exc}")
+    return found
+
+
+def discover_onvif_ws(
+    timeout: float = 1.8,
+    nic_ips: Optional[List[str]] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> List[DiscoveredDevice]:
+    msg_id = f"urn:uuid:{uuid.uuid4()}"
+    xml = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<e:Envelope xmlns:e="http://www.w3.org/2003/05/soap-envelope" '
+        'xmlns:w="http://schemas.xmlsoap.org/ws/2004/08/addressing" '
+        'xmlns:d="http://schemas.xmlsoap.org/ws/2005/04/discovery" '
+        'xmlns:dn="http://www.onvif.org/ver10/network/wsdl">'
+        f"<e:Header><w:MessageID>{msg_id}</w:MessageID>"
+        "<w:To>urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>"
+        '<w:Action>http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header>'
+        "<e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body>"
+        "</e:Envelope>"
+    ).encode("utf-8")
+    devices: List[DiscoveredDevice] = []
+    for raw, addr in _send_multicast_per_nic(ONVIF_MULTICAST_IP, ONVIF_PORT, xml, timeout, nic_ips, log_cb):
+        dev = parse_onvif_probe_match_xml(raw.decode("utf-8", errors="replace"))
+        if dev:
+            if not dev.ip and addr:
+                dev.ip = addr[0]
+            devices.append(dev)
+    return devices
+
+
+def discover_all(
+    timeout: float = 2.5,
+    nic_ips: Optional[List[str]] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> List[DiscoveredDevice]:
+    """Run SADP, Dahua NetSDK, and ONVIF discovery and deduplicate by MAC/IP."""
+    found: dict[str, DiscoveredDevice] = {}
+    for dev in discover_hikvision_sadp(timeout=timeout, nic_ips=nic_ips, log_cb=log_cb):
+        found[dev.unique_key()] = dev
+
+    dahua_nics = nic_ips if nic_ips else (list_local_ipv4_nics() or [None])
+    per_nic_to = max(0.8, (timeout * 0.8) / max(1, len(dahua_nics)))
+    for d_nic in dahua_nics:
+        for dev in discover_dahua(timeout=per_nic_to, nic_ip=d_nic, log_cb=log_cb):
+            if dev.unique_key() not in found:
+                found[dev.unique_key()] = dev
+
+    for dev in discover_onvif_ws(timeout=max(1.0, timeout * 0.6), nic_ips=nic_ips, log_cb=log_cb):
+        if not any(existing.ip == dev.ip for existing in found.values()):
+            found[dev.unique_key()] = dev
+    return list(found.values())
+
+
+def _send_sadp_command(
+    xml: str,
+    timeout: float = 3.5,
+    nic_ips: Optional[List[str]] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Optional[str]:
+    resps = _send_multicast_per_nic(
+        SADP_MULTICAST_IP,
+        SADP_PORT,
+        xml.encode("utf-8"),
+        timeout=timeout,
+        nic_ips=nic_ips,
+        log_cb=log_cb,
+    )
+    for raw, _addr in resps:
+        txt = raw.decode("utf-8", errors="replace")
+        if "<ProbeMatch>" in txt or "<Result>" in txt or "<ErrorCode>" in txt:
+            if log_cb:
+                log_cb(f"[SADP 响应] {txt[:260]}")
+            return txt
+    return None
+
+
+def _build_isapi_ipv4_xml(new_ip: str, netmask: str, gateway: str) -> str:
+    gw_block = f"<DefaultGateway><ipAddress>{gateway}</ipAddress></DefaultGateway>" if gateway else ""
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        "<IPAddress><ipVersion>v4</ipVersion><addressingType>static</addressingType>"
+        f"<ipAddress>{new_ip}</ipAddress><subnetMask>{netmask}</subnetMask>"
+        f"{gw_block}</IPAddress>"
+    )
+
+
+def _isapi_modify_ip(
+    device: DiscoveredDevice,
+    new_ip: str,
+    netmask: str,
+    gateway: str,
+    admin_password: str,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Tuple[bool, str]:
+    if not device.ip or not admin_password:
+        return False, "ISAPI 缺少 IP 或管理员密码"
+    url = f"http://{device.ip}:{device.http_port or 80}/ISAPI/System/Network/interfaces/1/ipAddress"
+    body = _build_isapi_ipv4_xml(new_ip, netmask, gateway).encode("utf-8")
+    try:
+        mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+        mgr.add_password(None, url, "admin", admin_password)
+        opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(mgr))
+        req = urllib.request.Request(url, data=body, method="PUT")
+        req.add_header("Content-Type", "application/xml")
+        with opener.open(req, timeout=3.5) as resp:
+            txt = resp.read().decode("utf-8", errors="replace")
+            if log_cb:
+                log_cb(f"[ISAPI PUT {url}] {resp.status} {txt[:160]}")
+            if resp.status in (200, 201):
+                device.ip = new_ip
+                device.netmask = netmask
+                device.gateway = gateway
+                return True, f"ISAPI 改 IP 成功: {new_ip}"
+    except Exception as exc:
+        if log_cb:
+            log_cb(f"[ISAPI PUT {url}] 失败: {exc}")
+    return False, "ISAPI 改 IP 失败"
+
+
+def activate_device(
+    device: DiscoveredDevice,
+    admin_password: str,
+    nic_ips: Optional[List[str]] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Tuple[bool, str]:
+    """Activate an unactivated Hikvision or Dahua camera."""
+    if not admin_password or len(admin_password) < 8:
+        return False, "激活密码至少需要 8 位字符（建议大小写字母+数字）"
+
+    if device.protocol == "dahua" and device.raw_handle is not None and _ensure_dahua_sdk(log_cb):
+        try:
+            from adapters.dahua.NetSDK.SDK_Struct import NET_IN_INIT_DEVICE_ACCOUNT, NET_OUT_INIT_DEVICE_ACCOUNT
+
+            in_p = NET_IN_INIT_DEVICE_ACCOUNT()
+            in_p.dwSize = ctypes.sizeof(in_p)
+            in_p.szMac = device.raw_handle.szMac
+            in_p.szUserName = b"admin"
+            in_p.szPwd = admin_password.encode("utf-8")[:63]
+            in_p.byPwdResetWay = device.raw_handle.byPwdResetWay
+            out_p = NET_OUT_INIT_DEVICE_ACCOUNT()
+            out_p.dwSize = ctypes.sizeof(out_p)
+            ok = bool(_DAHUA_NETSDK.InitDevAccount(in_p, out_p, 5000, None))
+            if ok:
+                device.activated = True
+                return True, f"大华设备 {device.ip} 激活成功"
+            return False, f"大华激活失败 (err={_DAHUA_NETSDK.GetLastError()})"
+        except Exception as exc:
+            return False, f"大华激活异常: {exc}"
+
+    if device.protocol != "hikvision":
+        return False, f"协议 {device.protocol} 暂不支持免登录激活"
+
+    sadp = _load_hik_sadp_dll(log_cb)
+    if sadp is not None and device.serial_no:
+        cb_type = ctypes.CFUNCTYPE(None, ctypes.POINTER(_SADP_DEVICE_INFO), ctypes.c_void_p)
+
+        @cb_type
+        def _noop_cb(_p, _u):
+            pass
+
+        try:
+            sadp.SADP_Start_V30(_noop_cb, 0, None)
+            if hasattr(sadp, "SADP_SendInquiry"):
+                sadp.SADP_SendInquiry()
+                time.sleep(0.8)
+            ok = bool(sadp.SADP_ActivateDevice(device.serial_no.encode("utf-8"), admin_password.encode("utf-8")))
+            err = sadp.SADP_GetLastError() if hasattr(sadp, "SADP_GetLastError") else 0
+            sadp.SADP_Stop()
+            if ok:
+                device.activated = True
+                return True, f"海康设备 {device.ip} (Sadp.dll) 激活成功"
+            if log_cb:
+                log_cb(f"[HikSADP] SADP_ActivateDevice 失败 err={err}")
+        except Exception as exc:
+            if log_cb:
+                log_cb(f"[HikSADP] SADP_ActivateDevice 异常: {exc}")
+            try:
+                sadp.SADP_Stop()
+            except Exception:
+                pass
+
+    uid = str(uuid.uuid4()).upper()
+    xml = (
+        '<?xml version="1.0" encoding="utf-8"?>'
+        f"<Probe><Uuid>{uid}</Uuid><Types>activate</Types>"
+        f"<MAC>{device.mac}</MAC>"
+        f"<Password>{admin_password}</Password><PW>{admin_password}</PW></Probe>"
+    )
+    resp = _send_sadp_command(xml, timeout=3.5, nic_ips=nic_ips, log_cb=log_cb)
+    if resp and ("<Result>success</Result>" in resp or "<Activated>true</Activated>" in resp):
+        device.activated = True
+        return True, f"设备 {device.ip} ({device.mac}) 激活成功"
+    err_desc = _extract_xml_tag(resp or "", "ErrorDescription") or _extract_xml_tag(resp or "", "Result")
+    if device.encrypted_sadp:
+        return False, f"该海康设备要求加密 SADP 激活（Encrypt=true，响应: {err_desc or '无响应'}），需官方 Sadp.dll 或设备 Web/ISAPI 激活"
+    return False, f"设备 {device.ip} 未返回激活成功确认（{err_desc or '请检查密码强度及二层可达性'}）"
+
+
+def modify_device_ip(
+    device: DiscoveredDevice,
+    new_ip: str,
+    netmask: str = "255.255.255.0",
+    gateway: str = "",
+    admin_password: str = "",
+    nic_ips: Optional[List[str]] = None,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Tuple[bool, str]:
+    """Modify device IPv4 settings via Sadp.dll / SADP XML / ISAPI / Dahua NetSDK."""
+    new_ip = (new_ip or "").strip()
+    if not new_ip:
+        return False, "新 IP 地址不能为空"
+    mask = (netmask or "255.255.255.0").strip()
+    gw = (gateway or "").strip()
+
+    if device.protocol == "dahua" and device.raw_handle is not None and _ensure_dahua_sdk(log_cb):
+        try:
+            from adapters.dahua.NetSDK.SDK_Struct import NET_IN_MODIFY_IP, NET_OUT_MODIFY_IP
+
+            in_m = NET_IN_MODIFY_IP()
+            in_m.dwSize = ctypes.sizeof(in_m)
+            in_m.stuDevNetInfo = device.raw_handle
+            in_m.stuDevNetInfo.szIP = new_ip.encode("utf-8")[:63]
+            in_m.stuDevNetInfo.szSubmask = mask.encode("utf-8")[:63]
+            if gw:
+                in_m.stuDevNetInfo.szGateway = gw.encode("utf-8")[:63]
+            in_m.stuDevNetInfo.szUserName = b"admin"
+            in_m.stuDevNetInfo.szPassWord = admin_password.encode("utf-8")[:63]
+            in_m.stuDevNetInfo.bDhcpEn = 0
+            out_m = NET_OUT_MODIFY_IP()
+            out_m.dwSize = ctypes.sizeof(out_m)
+            ok = bool(_DAHUA_NETSDK.ModifyDeviceEx(in_m, out_m, 5000))
+            if ok:
+                device.ip = new_ip
+                device.netmask = mask
+                device.gateway = gw
+                return True, f"大华设备改 IP 成功: {new_ip}"
+            return False, f"大华改 IP 失败 (err={_DAHUA_NETSDK.GetLastError()})"
+        except Exception as exc:
+            return False, f"大华改 IP 异常: {exc}"
+
+    if device.protocol != "hikvision":
+        return False, f"协议 {device.protocol} 暂不支持跨网段组播改 IP"
+
+    sadp = _load_hik_sadp_dll(log_cb)
+    if sadp is not None and device.mac:
+        cb_type = ctypes.CFUNCTYPE(None, ctypes.POINTER(_SADP_DEVICE_INFO), ctypes.c_void_p)
+
+        @cb_type
+        def _noop_cb(_p, _u):
+            pass
+
+        try:
+            sadp.SADP_Start_V30(_noop_cb, 0, None)
+            if hasattr(sadp, "SADP_SendInquiry"):
+                sadp.SADP_SendInquiry()
+                time.sleep(0.8)
+            net_p = _SADP_DEV_NET_PARAM()
+            net_p.szIPv4Address = new_ip.encode("utf-8")[:15]
+            net_p.szIPv4SubNetMask = mask.encode("utf-8")[:15]
+            net_p.szIPv4Gateway = gw.encode("utf-8")[:15]
+            net_p.szIPv6Address = (device.ipv6_address or "::").encode("utf-8")[:127]
+            net_p.szIPv6Gateway = (device.ipv6_gateway or "::").encode("utf-8")[:127]
+            net_p.wPort = int(device.port or 8000)
+            net_p.byIPv6MaskLen = int(device.ipv6_mask_len or 0)
+            net_p.byDhcpEnable = 0
+            net_p.wHttpPort = int(device.http_port or 80)
+            ok = bool(
+                sadp.SADP_ModifyDeviceNetParam(
+                    device.mac.encode("utf-8"),
+                    (admin_password or "").encode("utf-8"),
+                    ctypes.byref(net_p),
+                )
+            )
+            err = sadp.SADP_GetLastError() if hasattr(sadp, "SADP_GetLastError") else 0
+            sadp.SADP_Stop()
+            if ok:
+                device.ip = new_ip
+                device.netmask = mask
+                device.gateway = gw
+                return True, f"海康 Sadp.dll 改 IP 成功: {new_ip}"
+            err_text = _sadp_err_desc(err)
+            if log_cb:
+                log_cb(f"[HikSADP] SADP_ModifyDeviceNetParam 失败 err={err} ({err_text})")
+            if err in (2007, 2009, 2010, 2014):
+                return False, f"海康 Sadp.dll 改 IP 失败: {err_text} (err={err})"
+        except Exception as exc:
+            if log_cb:
+                log_cb(f"[HikSADP] SADP_ModifyDeviceNetParam 异常: {exc}")
+            try:
+                sadp.SADP_Stop()
+            except Exception:
+                pass
+
+    b64_pwd = base64.b64encode((admin_password or "").encode("utf-8")).decode("ascii")
+    resp = None
+    for pw_val in (b64_pwd, admin_password or ""):
+        uid = str(uuid.uuid4()).upper()
+        xml = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            f"<Probe><Uuid>{uid}</Uuid><Types>update</Types>"
+            f"<MAC>{device.mac}</MAC><PW>{pw_val}</PW>"
+            f"<IPv4Address>{new_ip}</IPv4Address><IPv4SubnetMask>{mask}</IPv4SubnetMask>"
+            f"<IPv4Gateway>{gw}</IPv4Gateway><CommandPort>{device.port or 8000}</CommandPort>"
+            f"<HttpPort>{device.http_port or 80}</HttpPort><DHCP>false</DHCP>"
+            f"<IPv6Address>{device.ipv6_address or '::'}</IPv6Address>"
+            f"<IPv6Gateway>{device.ipv6_gateway or '::'}</IPv6Gateway>"
+            f"<IPv6MaskLen>{device.ipv6_mask_len}</IPv6MaskLen></Probe>"
+        )
+        resp = _send_sadp_command(xml, timeout=2.5, nic_ips=nic_ips, log_cb=log_cb)
+        if resp and ("<Result>success</Result>" in resp or new_ip in resp):
+            device.ip = new_ip
+            device.netmask = mask
+            device.gateway = gw
+            return True, f"已修改 IP 为 {new_ip}"
+
+    ok_isapi, msg_isapi = _isapi_modify_ip(device, new_ip, mask, gw, admin_password, log_cb=log_cb)
+    if ok_isapi:
+        return True, msg_isapi
+
+    err_desc = _extract_xml_tag(resp or "", "ErrorDescription") or _extract_xml_tag(resp or "", "Result")
+    return False, f"修改 {device.ip} IP 失败（SADP: {err_desc or '无响应/加密限制'}；{msg_isapi}）"
+
+
+def factory_reset_device(
+    device: DiscoveredDevice,
+    admin_password: str,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Tuple[bool, str]:
+    """Full factory reset via HCNetSDK NET_DVR_RemoteControl(3420) / RestoreConfig (with ISAPI fallback)."""
+    if device.protocol != "hikvision":
+        return False, "当前仅支持海康威视恢复出厂设置"
+    if not device.ip or not admin_password:
+        return False, "需要设备 IP（同网段可达）和当前管理员密码"
+
+    sdk_dir = os.path.join(_app_base_dir(), "sdk", "hikvision", "win64")
+    dll_path = os.path.join(sdk_dir, "HCNetSDK.dll")
+    if os.path.isfile(dll_path):
+        try:
+            if hasattr(os, "add_dll_directory"):
+                os.add_dll_directory(sdk_dir)
+            hc = ctypes.WinDLL(dll_path)
+            hc.NET_DVR_Init()
+            dev_buf = ctypes.create_string_buffer(256)
+            hc.NET_DVR_Login_V30.restype = ctypes.c_int32
+            uid = hc.NET_DVR_Login_V30(
+                device.ip.encode("utf-8"),
+                ctypes.c_uint16(int(device.port or 8000)),
+                b"admin",
+                admin_password.encode("utf-8"),
+                dev_buf,
+            )
+            if uid >= 0:
+
+                class _COMPLETE_RESTORE_INFO(ctypes.Structure):
+                    _fields_ = [
+                        ("dwSize", ctypes.c_uint32),
+                        ("dwChannel", ctypes.c_uint32),
+                        ("byRes", ctypes.c_ubyte * 64),
+                    ]
+
+                info = _COMPLETE_RESTORE_INFO()
+                info.dwSize = ctypes.sizeof(info)
+                info.dwChannel = 1
+                ok = bool(
+                    hc.NET_DVR_RemoteControl(
+                        ctypes.c_int32(uid),
+                        ctypes.c_uint32(3420),
+                        ctypes.byref(info),
+                        ctypes.c_uint32(ctypes.sizeof(info)),
+                    )
+                )
+                err = hc.NET_DVR_GetLastError()
+                if log_cb:
+                    log_cb(f"[HCNetSDK] NET_DVR_RemoteControl(3420 完全恢复) ok={ok} err={err}")
+                if not ok:
+                    ok = bool(hc.NET_DVR_RestoreConfig(ctypes.c_int32(uid)))
+                    err = hc.NET_DVR_GetLastError()
+                    if log_cb:
+                        log_cb(f"[HCNetSDK] NET_DVR_RestoreConfig({device.ip}:{device.port}) ok={ok} err={err}")
+                hc.NET_DVR_Logout(ctypes.c_int32(uid))
+                hc.NET_DVR_Cleanup()
+                if ok:
+                    return True, f"已通过 HCNetSDK 下发完全恢复出厂指令 ({device.ip})，请等待设备重启后重新扫描"
+            else:
+                err = hc.NET_DVR_GetLastError()
+                hc.NET_DVR_Cleanup()
+                if log_cb:
+                    log_cb(f"[HCNetSDK] 登录 {device.ip}:{device.port} 失败 err={err}")
+        except Exception as exc:
+            if log_cb:
+                log_cb(f"[HCNetSDK] 调用异常: {exc}")
+
+    endpoints = [
+        f"http://{device.ip}:{device.http_port or 80}/ISAPI/System/factoryReset?mode=full",
+        f"http://{device.ip}:{device.http_port or 80}/ISAPI/System/factoryDefault?type=full",
+    ]
+    last_err = ""
+    for url in endpoints:
+        try:
+            mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+            mgr.add_password(None, url, "admin", admin_password)
+            opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(mgr))
+            req = urllib.request.Request(url, data=b"", method="PUT")
+            with opener.open(req, timeout=5.0) as resp:
+                txt = resp.read().decode("utf-8", errors="replace")
+                if log_cb:
+                    log_cb(f"[ISAPI PUT {url}] {resp.status} {txt[:160]}")
+                if resp.status in (200, 201):
+                    return True, f"已向 {device.ip} 下发完全恢复出厂指令，请等待 1~2 分钟设备重启后重新扫描"
+        except Exception as exc:
+            last_err = str(exc)
+            if log_cb:
+                log_cb(f"[ISAPI PUT {url}] 失败: {exc}")
+    return False, f"恢复出厂失败（请确保设备已改到同网段且密码正确）: {last_err}"

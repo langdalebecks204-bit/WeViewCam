@@ -131,6 +131,12 @@ public class DeviceManagementFragment extends Fragment {
             tvTitle.setText("监控设备管理中心 (v" + MainActivity.getAppVersionName(requireContext()) + ")");
         }
 
+        Button btnLan = view.findViewById(R.id.btn_lan_discovery);
+        if (btnLan != null) {
+            btnLan.setOnClickListener(v -> new com.weviewcam.client.ui.discovery.LanDiscoveryDialog(
+                    requireContext(), this::loadDevices).show());
+        }
+
         Button btnAdd = view.findViewById(R.id.btn_add_device);
         btnAdd.setOnClickListener(v -> showAddDeviceDialog());
 

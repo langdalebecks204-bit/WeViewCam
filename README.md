@@ -1,8 +1,8 @@
 <div align="center">
   <img src="WeViewCam_windows/icon.png" width="120" height="120" alt="WeViewCam Logo">
   <h1>WeViewCam</h1>
-  <p><strong>A Modern, Unified Video Surveillance & VMS Client Suite for Windows, Linux & Android</strong></p>
-  <p><strong>专为 Windows、Linux 桌面与 Android 移动终端打造的现代化视频监控综合管理平台</strong></p>
+  <p><strong>A Modern, Unified Video Surveillance &amp; VMS Client Suite for Windows, Linux &amp; Android</strong></p>
+  <p><strong>专为 Windows、Linux 桌面与 Android 移动终端打造的现代化视频监控与安防调试综合平台</strong></p>
 
   <p>
     <a href="#english">English</a> •
@@ -12,9 +12,9 @@
   <p>
     <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20Android-0078D6?logo=linux" alt="Platform">
     <img src="https://img.shields.io/badge/Desktop-PyQt5%20%2F%20Qt5-41CD52?logo=qt" alt="Desktop Tech">
-    <img src="https://img.shields.io/badge/Android-Java%20%7C%20SurfaceView-3DDC84?logo=android" alt="Android Tech">
-    <img src="https://img.shields.io/badge/SDK-Hikvision%20%7C%20Dahua%20%7C%20ONVIF-brightgreen" alt="Supported SDKs">
-    <img src="https://img.shields.io/badge/Release-v0.1.6-orange" alt="Release">
+    <img src="https://img.shields.io/badge/Android-Java%20%7C%20Media3%20%7C%20SurfaceView-3DDC84?logo=android" alt="Android Tech">
+    <img src="https://img.shields.io/badge/SDK-Hikvision%20%7C%20Dahua%20%7C%20ONVIF%20%7C%20RTSP-brightgreen" alt="Supported SDKs">
+    <img src="https://img.shields.io/badge/Release-v26.12.002-orange" alt="Release">
     <img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License">
   </p>
 </div>
@@ -26,39 +26,53 @@
 
 ### Overview
 
-**WeViewCam** is an open-source, multi-platform Video Management System (VMS) client suite designed for unified, low-latency surveillance camera monitoring, high-precision PTZ control, and 24-hour timeline video playback across diverse operating systems.
+**WeViewCam** is an open-source, multi-platform Video Management System (VMS) and field-commissioning client suite designed for unified, low-latency surveillance monitoring, PTZ control, 24-hour timeline playback, and zero-router LAN camera provisioning across desktop and mobile platforms.
 
-The repository provides tailored editions for desktop and mobile environments:
-1. **[WeViewCam_windows](./WeViewCam_windows/)**: Dedicated desktop client for **Windows 10 / 11 (64-bit)** with official Hikvision (`HCNetSDK.dll`) & Dahua (`dhnetsdk.dll` / `dhplay.dll`) Win64 SDK direct rendering (`HWND`).
-2. **[WeViewCam_ubuntu](./WeViewCam_ubuntu/)**: Dedicated desktop client for **Ubuntu / Linux x86_64 (20.04 / 22.04 / 24.04)**, deeply optimized for Python 3.12+ / PyQt5 stability with official Linux64 SDK hardware acceleration.
-3. **[WeViewCam_android](./WeViewCam_android/)**: Native mobile VMS client for **Android devices**, powered by official Hikvision Android SDK with hardware-accelerated `SurfaceView` rendering.
+The repository provides three tailored clients:
+1. **[WeViewCam_windows](./WeViewCam_windows/)**: Desktop client for **Windows 10 / 11 (64-bit)** with official Hikvision (`HCNetSDK.dll` / `Sadp.dll`) & Dahua (`dhnetsdk.dll` / `dhplay.dll`) Win64 SDK direct hardware rendering (`HWND`) and PyInstaller portable packaging.
+2. **[WeViewCam_ubuntu](./WeViewCam_ubuntu/)**: Desktop client for **Ubuntu / Linux x86_64 (20.04 / 22.04 / 24.04)**, optimized for Python 3.10–3.12 / PyQt5 stability (`QTreeWidget` anti-crash architecture), X11 direct rendering, and pure-Python cross-subnet SADP cryptography.
+3. **[WeViewCam_android](./WeViewCam_android/)**: Native mobile VMS & field-commissioning client for **Android**, powered by Hikvision & Dahua mobile SDKs, Media3 RTSP playback, and a **Type-C USB Ethernet direct-connect toolbox**.
 
----
+### Key Features
+
+- **Multi-Protocol Camera Support**: Native Hikvision (`HCNetSDK`), Dahua (`NetSDK` / `PlaySDK`), ONVIF WS-Discovery/SOAP, and standard RTSP streams.
+- **Dense Multi-Split Live View (1 / 4 / 6 / 8 / 9 / 16 / 25 / 32 Screens)**:
+  - Atomic flicker-free layout switching (`setUpdatesEnabled`), automatic PTZ panel collapse in 25/32-screen modes, and automatic sub-stream selection above 16 screens to preserve host decode bandwidth.
+  - Seamless main/sub-stream switching, 8-direction PTZ control, presets, and digital zoom.
+- **24-Hour Timeline Playback**:
+  - Timeline scrubbing, segment retrieval, smooth multi-slice switching with hardware debounce protection, and Dahua PlaySDK hardware-accelerated streaming.
+- **Zero-Router LAN Discovery & Field Commissioning (Windows / Ubuntu / Android)**:
+  - **Multi-Protocol Scan**: Concurrent Hikvision SADP (`239.255.255.250:37020`), Dahua NetSDK search, and ONVIF WS-Discovery (`239.255.255.250:3702`) with NIC selection (and Android Type-C USB Ethernet `Network.bindSocket` isolation).
+  - **Cross-Subnet Encrypted Activation**: Pure-Python & pure-Java Hikvision SADP `exchangecode` (RSA-1024 PKCS#1 + `AES-128-ECB` `szRandom[:16] + pwd_zero_16`) plus Dahua `InitDevAccount`, allowing activation of factory-default `192.168.1.64` cameras without changing host/phone subnet.
+  - **Cross-Subnet Single & Batch Sequential IP Modification**: SADP `update` (`Base64(MD5)` + `<PWErrorParse>true</PWErrorParse>` / `exchangecode` / ISAPI RFC 2617 Digest fallback), preserving original command/HTTP ports and skipping `.0` / `.255` in batch mode.
+  - **Full Factory Reset & One-Click NVR Channel Mounting**: Hikvision `NET_DVR_RemoteControl(3420)` + ISAPI Digest full factory reset; automatic free-slot & `"0.0.0.0"`/disabled-slot detection for mounting cameras onto Hikvision/Dahua NVRs (`err=11` `mode=6/0` fallback).
+- **Excel (`.xlsx`) / CSV Batch Import, Export & Config Interop**:
+  - Multi-sheet Excel export/import, bilingual template download, Hikvision NVR channel offset smart mapping, and 100% cross-platform encrypted/JSON device backup compatibility across Windows, Ubuntu, and Android.
 
 ### Project Structure
 
 ```text
 WeViewCam/
-├── WeViewCam_windows/          # Windows 10/11 64-bit Client
+├── WeViewCam_windows/          # Windows 10/11 64-bit Client (PyQt5 + Win64 SDK)
 │   ├── adapters/               # Hikvision, Dahua & ONVIF/RTSP adapters
-│   ├── core/                   # Device management, base adapter & player controller
-│   ├── ui/                     # Multi-split live view, PTZ panel & 24h timeline
+│   ├── core/                   # Device manager, LAN discovery, NVR provisioning & player
+│   ├── ui/                     # Live view (up to 32 splits), PTZ, timeline & discovery UI
 │   ├── sdk/                    # Official Hikvision & Dahua Win64 SDK DLLs
-│   ├── run.bat                 # One-click execution runner
-│   ├── pack.py                 # PyInstaller packaging script
-│   └── README.md               # Detailed Windows documentation
-├── WeViewCam_ubuntu/           # Ubuntu / Linux x86_64 Client
+│   ├── run.bat                 # One-click runner
+│   └── pack.py                 # PyInstaller portable packager
+├── WeViewCam_ubuntu/           # Ubuntu / Linux x86_64 Client (PyQt5 + Linux64 SDK)
 │   ├── adapters/               # Hikvision, Dahua & ONVIF/RTSP adapters
-│   ├── core/                   # Device management, base adapter & player controller
-│   ├── ui/                     # TreeWidget-based high stability UI & timeline
+│   ├── core/                   # Device manager, pure-Python SADP crypto, NVR provisioning
+│   ├── ui/                     # QTreeWidget high-stability UI, timeline & discovery UI
 │   ├── sdk/                    # Official Hikvision & Dahua Linux64 SDK SOs
-│   ├── run.sh                  # One-click execution runner (isolated LD_LIBRARY_PATH)
-│   ├── package.sh              # Release tarball packager
-│   └── README.md               # Detailed Ubuntu documentation
-└── WeViewCam_android/          # Android Native Client (Java)
-    ├── app/                    # Android Studio application module
-    ├── app/build.gradle        # Build script
-    └── README.md               # Detailed Android documentation
+│   ├── run.sh                  # Isolated LD_LIBRARY_PATH runner
+│   └── package_ubuntu.py       # Release tarball packager
+├── WeViewCam_android/          # Android Native Client (Java + Gradle)
+│   ├── app/src/main/java/.../core/discovery/  # SADP crypto, multi-protocol scan & NVR mount
+│   ├── app/src/main/java/.../core/network/    # Type-C USB Ethernet socket binding
+│   ├── app/src/main/java/.../ui/discovery/    # Android LAN discovery & batch config dialog
+│   └── app/build.gradle        # Gradle build script (auto-copies APK to root)
+└── CHANGELOG.md                # Release history & version notes
 ```
 
 ---
@@ -68,17 +82,33 @@ WeViewCam/
 
 ### 项目概述
 
-**WeViewCam** 是一款现代化、高性能、多平台视频监控与安防综合管理客户端套件。原生集成海康威视与大华私有 SDK 硬件解码直驱渲染、ONVIF 国际标准协议自动发现与标准 RTSP 流媒体播放。
+**WeViewCam** 是一款开源、跨平台的现代化视频监控管理（VMS）与现场工程调试客户端套件，支持 **Windows、Ubuntu (Linux x86_64) 与 Android** 三端，覆盖实时预览、云台控制、24 小时录像回放以及无路由器直连的摄像机批量激活/改 IP/NVR 挂载全流程。
 
-针对各操作系统的底层视口机制与动态链接库差异，仓库拆分为独立专用的客户端工程：
-1. **[WeViewCam_windows](./WeViewCam_windows/)**：**Windows 10/11 64位独立客户端**。支持海康威视与大华 Win64 原生 SDK，HWND 窗口句柄直传硬解加速秒开，支持 PyInstaller 一键便携打包。
-2. **[WeViewCam_ubuntu](./WeViewCam_ubuntu/)**：**Ubuntu / Linux x86_64 专用客户端**。针对 Ubuntu 24.04 与 Python 3.12 深度调优，采用 `QTreeWidget` 根治底层的段错误（SIGSEGV），支持 X11 视口直出与大华 PlaySDK 硬件加速流式回放。
-3. **[WeViewCam_android](./WeViewCam_android/)**：**Android 移动客户端**。基于 Java 与官方移动端 SDK，支持硬件加速多分屏渲染与触控云台交互。
+仓库包含三个独立适配的客户端工程：
+1. **[WeViewCam_windows](./WeViewCam_windows/)**：**Windows 10/11 64 位客户端**。集成海康威视与大华 Win64 原生 SDK，HWND 句柄直传硬件解码渲染，支持 PyInstaller 一键便携打包。
+2. **[WeViewCam_ubuntu](./WeViewCam_ubuntu/)**：**Ubuntu / Linux x86_64 专用客户端**（适配 20.04 / 22.04 / 24.04）。针对 Python 3.10–3.12 与 PyQt5 深度优化，采用 `QTreeWidget` 消除底层崩溃，支持 X11 视口直出、大华 PlaySDK 硬件流式回放与纯 Python 跨网段 SADP 加密握手。
+3. **[WeViewCam_android](./WeViewCam_android/)**：**Android 原生移动客户端**。集成海康/大华移动端 SDK、Media3 RTSP 播放与 **Type-C 有线网卡直连工具箱**，手机插上网线即可现场调试摄像头。
 
-### 核心特性
+### 核心功能
 
-- **跨平台多端配置互通**：Windows、Ubuntu 与 Android 各端设备配置格式 100% 互通，支持勾选指定设备导出/导入加密与明文备份。
-- **超低延迟硬件直驱渲染**：Windows 端基于 HWND 句柄直传渲染，Linux 端基于 X11 原生直出；支持大华 PlaySDK 硬件流式解码回放。
-- **主流厂商全面覆盖**：原生集成海康威视 (HCNetSDK)、大华 (NetSDK / PlaySDK)、ONVIF 国际标准协议及标准 RTSP 协议。
-- **主辅码流无缝切换**：实时预览支持高清主码流与流畅子码流一键平滑重载切换。
-- **24小时录像精准回放**：支持时间轴拖拽定位、切片双击平滑切换与防抖时序保护。
+1. **多厂商全协议支持**：
+   - 原生集成 **海康威视 (`HCNetSDK` / `Sadp`)**、**大华 (`NetSDK` / `PlaySDK`)**、**ONVIF (WS-Discovery / SOAP)** 及标准 **RTSP** 流媒体协议。
+2. **高密度多分屏实时预览（1 / 4 / 6 / 8 / 9 / 16 / 25 / 32 画面）**：
+   - 支持 **25 画面 (5×5)** 与 **32 画面 (4×8)** 超大容量分屏，原子化布局冻结切换无闪烁；
+   - 大分屏自动收起右侧云台面板并自动切换流畅子码流，保障解码性能与带宽；
+   - 支持主/子码流一键无缝切换、8 向 PTZ 云台控制、预置点调用与画面抓拍。
+3. **24 小时录像精准回放**：
+   - 支持时间轴拖拽定位、录像段检索、多切片双击防抖平滑切换，以及大华 PlaySDK 硬件加速流式回放。
+4. **局域网搜索与现场工程调试工具箱（Windows / Ubuntu / Android 三端对齐）**：
+   - **多协议并发搜索**：同时扫描海康 SADP（`239.255.255.250:37020`）、大华 NetSDK 与 ONVIF（`239.255.255.250:3702`），支持指定物理网卡；Android 端支持绑定 Type-C USB 有线网卡，隔离 4G/Wi-Fi 干扰；
+   - **跨网段加密激活**：桌面端与 Android 端均内置海康 SADP `exchangecode`（RSA-1024 PKCS#1 + `AES-128-ECB`）加密握手及大华账号初始化，即使电脑/手机与出厂相机不在同一网段也可直接激活；
+   - **单个 & 批量顺序改 IP**：支持跨网段 SADP `update`（`Base64(MD5)` / `exchangecode` / ISAPI RFC 2617 Digest 三级回退），保持原服务端口与 HTTP 端口不变，批量分配自动跳过 `.0` / `.255`；
+   - **完全恢复出厂与一键挂载 NVR**：支持海康 `NET_DVR_RemoteControl(3420)` 与 ISAPI Digest 完全恢复出厂；支持一键将已调通的摄像头挂载到海康/大华 NVR 空闲通道（自动兼容 `"0.0.0.0"` 与禁用槽位，遇 `err=11` 自动切换 `mode=6/0` 重试）；
+   - **实时诊断日志**：内置可滚动调试日志面板，方便现场排查网口、组播与协议回包。
+5. **Excel / CSV 批量导入导出与跨端配置互通**：
+   - 支持多 Sheet `.xlsx` 与 `.csv` 批量导入导出、中英文标准模板下载及海康 NVR 起始通道偏移自动对齐；
+   - Windows、Ubuntu 与 Android 三端设备配置与加密备份格式 100% 互通。
+
+### 更新日志
+
+完整版本演进与修复记录请查看 [CHANGELOG.md](./CHANGELOG.md)。

@@ -83,6 +83,7 @@ public class ChannelManagementDialog extends Dialog {
 
         Button btnClose = findViewById(R.id.btn_manage_close);
         Button btnEnableAll = findViewById(R.id.btn_batch_enable_all);
+        Button btnEnableOnline = findViewById(R.id.btn_batch_enable_online);
         Button btnDisableAll = findViewById(R.id.btn_batch_disable_all);
         Button btnAddChannel = findViewById(R.id.btn_manage_add_channel);
         Button btnCancel = findViewById(R.id.btn_manage_cancel);
@@ -100,6 +101,14 @@ public class ChannelManagementDialog extends Dialog {
         btnEnableAll.setOnClickListener(v -> {
             for (ChannelInfo ch : channelList) {
                 ch.setEnabled(true);
+            }
+            adapter.notifyDataSetChanged();
+            updateSummary();
+        });
+
+        btnEnableOnline.setOnClickListener(v -> {
+            for (ChannelInfo ch : channelList) {
+                ch.setEnabled(ch.isOnline());
             }
             adapter.notifyDataSetChanged();
             updateSummary();

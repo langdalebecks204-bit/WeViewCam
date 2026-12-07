@@ -38,6 +38,17 @@
                 android:textStyle="bold" />
 
             <Button
+                android:id="@+id/btn_lan_discovery"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="🔌 网口直连"
+                android:textSize="12sp"
+                style="@style/SurveillanceButton" />
+
+            <Button
                 android:id="@+id/btn_add_device"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"

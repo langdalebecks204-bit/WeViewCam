@@ -85,6 +85,15 @@
             style="@style/SurveillanceButton" />
 
         <Button
+            android:id="@+id/btn_batch_enable_online"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:text="启用在线"
+            android:textSize="11sp"
+            android:layout_marginEnd="6dp"
+            style="@style/SurveillanceButton" />
+
+        <Button
             android:id="@+id/btn_batch_disable_all"
             android:layout_width="wrap_content"
             android:layout_height="28dp"

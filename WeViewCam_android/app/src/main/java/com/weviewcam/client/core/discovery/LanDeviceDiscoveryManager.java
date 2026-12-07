@@ -1,0 +1,1131 @@
+package com.weviewcam.client.core.discovery;
+
+import android.content.Context;
+import android.net.wifi.WifiManager;
+
+import com.company.NetSDK.DEVICE_NET_INFO_EX;
+import com.company.NetSDK.INetSDK;
+import com.company.NetSDK.NET_IN_INIT_DEVICE_ACCOUNT;
+import com.company.NetSDK.NET_OUT_INIT_DEVICE_ACCOUNT;
+import com.hcnetsdk.jna.HCNetSDKByJNA;
+import com.hcnetsdk.jna.HCNetSDKJNAInstance;
+import com.hikvision.netsdk.HCNetSDK;
+import com.hikvision.netsdk.NET_DVR_IPCHANINFO;
+import com.hikvision.netsdk.NET_DVR_IPDEVINFO_V31;
+import com.hikvision.netsdk.NET_DVR_IPPARACFG_V40;
+import com.sun.jna.Structure;
+import com.weviewcam.client.core.logger.AppLogger;
+import com.weviewcam.client.core.model.DeviceInfo;
+import com.weviewcam.client.core.model.ProtocolType;
+import com.weviewcam.client.core.network.EthernetNetworkHelper;
+
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.MulticastSocket;
+import java.net.NetworkInterface;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Multi-protocol camera discovery, activation, IP modification, factory reset,
+ * and NVR mounting manager supporting Type-C USB Ethernet direct connection.
+ */
+public class LanDeviceDiscoveryManager {
+
+    private static final String MODULE = "LanDiscovery";
+    private static final String SADP_MULTICAST_IP = "239.255.255.250";
+    private static final int SADP_PORT = 37020;
+    private static final String ONVIF_MULTICAST_IP = "239.255.255.250";
+    private static final int ONVIF_PORT = 3702;
+
+    public interface LogListener {
+        void onLog(String message);
+    }
+
+    public static final class OperationResult {
+        public final boolean success;
+        public final String message;
+
+        public OperationResult(boolean success, String message) {
+            this.success = success;
+            this.message = message;
+        }
+    }
+
+    private volatile LogListener logListener;
+
+    public void setLogListener(LogListener listener) {
+        this.logListener = listener;
+    }
+
+    private void log(String msg) {
+        AppLogger.i(MODULE, msg);
+        LogListener listener = this.logListener;
+        if (listener != null) {
+            listener.onLog(msg);
+        }
+    }
+
+    public List<DiscoveredCamera> scanAll(Context context, EthernetNetworkHelper ethHelper, int timeoutMs) {
+        Map<String, DiscoveredCamera> found = new LinkedHashMap<>();
+        WifiManager.MulticastLock lock = acquireMulticastLock(context);
+
+        boolean boundProcess = false;
+        if (ethHelper != null && ethHelper.isEthernetConnected()) {
+            boundProcess = ethHelper.bindProcessToEthernet(true);
+        }
+
+        try {
+            log("[Scan] 开始多协议局域网搜索 (SADP + Dahua + ONVIF)...");
+            // 1. Hikvision SADP (UDP 239.255.255.250:37020)
+            List<DiscoveredCamera> sadpList = discoverHikvisionSadp(ethHelper, Math.max(1500, timeoutMs / 2));
+            for (DiscoveredCamera cam : sadpList) {
+                found.put(cam.getUniqueKey(), cam);
+            }
+            log("[SADP] 搜索命中 " + sadpList.size() + " 台设备");
+
+            // 2. Dahua NetSDK SearchDevices
+            List<DiscoveredCamera> dahuaList = discoverDahua(Math.max(1500, timeoutMs / 2));
+            for (DiscoveredCamera cam : dahuaList) {
+                String k = cam.getUniqueKey();
+                if (!found.containsKey(k)) {
+                    found.put(k, cam);
+                }
+            }
+            log("[Dahua] 搜索命中 " + dahuaList.size() + " 台设备");
+
+            // 3. ONVIF WS-Discovery (UDP 239.255.255.250:3702)
+            List<DiscoveredCamera> onvifList = discoverOnvif(ethHelper, Math.max(1200, timeoutMs / 2));
+            for (DiscoveredCamera cam : onvifList) {
+                boolean duplicateIp = false;
+                for (DiscoveredCamera existing : found.values()) {
+                    if (existing.ip != null && existing.ip.equals(cam.ip)) {
+                        duplicateIp = true;
+                        break;
+                    }
+                }
+                if (!duplicateIp) {
+                    found.put(cam.getUniqueKey(), cam);
+                }
+            }
+            log("[ONVIF] 搜索命中 " + onvifList.size() + " 台设备，总计去重后 " + found.size() + " 台");
+        } finally {
+            if (boundProcess && ethHelper != null) {
+                ethHelper.bindProcessToEthernet(false);
+            }
+            releaseMulticastLock(lock);
+        }
+
+        return new ArrayList<>(found.values());
+    }
+
+    public List<DiscoveredCamera> discoverHikvisionSadp(EthernetNetworkHelper ethHelper, int timeoutMs) {
+        Map<String, DiscoveredCamera> dedup = new LinkedHashMap<>();
+        String uuid = UUID.randomUUID().toString().toUpperCase(Locale.US);
+        String probeXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?><Probe><Uuid>" + uuid + "</Uuid><Types>inquiry</Types></Probe>";
+        byte[] probeBytes = probeXml.getBytes(StandardCharsets.UTF_8);
+
+        MulticastSocket rxSocket = null;
+        MulticastSocket txSocket = null;
+        try {
+            rxSocket = createSadpMulticastRxSocket(ethHelper, 220);
+            txSocket = createBoundMulticastSocket(ethHelper, 120);
+            InetAddress group = InetAddress.getByName(SADP_MULTICAST_IP);
+            txSocket.send(new DatagramPacket(probeBytes, probeBytes.length, group, SADP_PORT));
+            try {
+                txSocket.setBroadcast(true);
+                txSocket.send(new DatagramPacket(probeBytes, probeBytes.length, InetAddress.getByName("255.255.255.255"), SADP_PORT));
+            } catch (Throwable ignored) {
+            }
+
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            byte[] buf = new byte[8192];
+            while (System.currentTimeMillis() < deadline) {
+                for (MulticastSocket sock : new MulticastSocket[]{rxSocket, txSocket}) {
+                    if (sock == null) continue;
+                    try {
+                        DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                        sock.receive(resp);
+                        String xml = new String(resp.getData(), 0, resp.getLength(), StandardCharsets.UTF_8);
+                        DiscoveredCamera cam = parseHikvisionSadpXml(xml);
+                        if (cam != null) {
+                            if (cam.ip.isEmpty() && resp.getAddress() != null) {
+                                cam.ip = resp.getAddress().getHostAddress();
+                            }
+                            dedup.put(cam.getUniqueKey(), cam);
+                        }
+                    } catch (SocketTimeoutException ignored) {
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            AppLogger.d(MODULE, "discoverHikvisionSadp err=" + t.getMessage());
+            log("[SADP] 扫描异常: " + t.getMessage());
+        } finally {
+            closeQuietly(rxSocket);
+            closeQuietly(txSocket);
+        }
+        return new ArrayList<>(dedup.values());
+    }
+
+    public List<DiscoveredCamera> discoverOnvif(EthernetNetworkHelper ethHelper, int timeoutMs) {
+        List<DiscoveredCamera> list = new ArrayList<>();
+        String msgId = "urn:uuid:" + UUID.randomUUID();
+        String probeXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<e:Envelope xmlns:e=\"http://www.w3.org/2003/05/soap-envelope\" "
+                + "xmlns:w=\"http://schemas.xmlsoap.org/ws/2004/08/addressing\" "
+                + "xmlns:d=\"http://schemas.xmlsoap.org/ws/2005/04/discovery\" "
+                + "xmlns:dn=\"http://www.onvif.org/ver10/network/wsdl\">"
+                + "<e:Header><w:MessageID>" + msgId + "</w:MessageID>"
+                + "<w:To e:mustUnderstand=\"true\">urn:schemas-xmlsoap-org:ws:2005:04:discovery</w:To>"
+                + "<w:Action a:mustUnderstand=\"true\" xmlns:a=\"http://schemas.xmlsoap.org/ws/2004/08/addressing\">"
+                + "http://schemas.xmlsoap.org/ws/2005/04/discovery/Probe</w:Action></e:Header>"
+                + "<e:Body><d:Probe><d:Types>dn:NetworkVideoTransmitter</d:Types></d:Probe></e:Body></e:Envelope>";
+        byte[] probeBytes = probeXml.getBytes(StandardCharsets.UTF_8);
+
+        MulticastSocket socket = null;
+        try {
+            socket = createBoundMulticastSocket(ethHelper, 350);
+            InetAddress group = InetAddress.getByName(ONVIF_MULTICAST_IP);
+            socket.send(new DatagramPacket(probeBytes, probeBytes.length, group, ONVIF_PORT));
+
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            byte[] buf = new byte[16384];
+            while (System.currentTimeMillis() < deadline) {
+                try {
+                    DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                    socket.receive(resp);
+                    String xml = new String(resp.getData(), 0, resp.getLength(), StandardCharsets.UTF_8);
+                    DiscoveredCamera cam = parseOnvifProbeMatchXml(xml);
+                    if (cam != null) {
+                        if (cam.ip.isEmpty() && resp.getAddress() != null) {
+                            cam.ip = resp.getAddress().getHostAddress();
+                        }
+                        list.add(cam);
+                    }
+                } catch (SocketTimeoutException ignored) {
+                }
+            }
+        } catch (Throwable t) {
+            AppLogger.d(MODULE, "discoverOnvif err=" + t.getMessage());
+        } finally {
+            closeQuietly(socket);
+        }
+        return list;
+    }
+
+    public List<DiscoveredCamera> discoverDahua(int timeoutMs) {
+        List<DiscoveredCamera> list = new ArrayList<>();
+        try {
+            long handle = INetSDK.StartSearchDevices(devInfo -> {
+                if (devInfo == null) return;
+                DiscoveredCamera cam = new DiscoveredCamera();
+                cam.protocol = ProtocolType.DAHUA;
+                cam.discoverySource = "DAHUA";
+                cam.ip = decodeCBytes(devInfo.szIP);
+                cam.port = devInfo.nPort > 0 ? devInfo.nPort : 37777;
+                cam.httpPort = devInfo.nHttpPort > 0 ? devInfo.nHttpPort : 80;
+                cam.subnetMask = decodeCBytes(devInfo.szSubmask);
+                if (cam.subnetMask.isEmpty()) cam.subnetMask = "255.255.255.0";
+                cam.gateway = decodeCBytes(devInfo.szGateway);
+                cam.mac = decodeCBytes(devInfo.szMac);
+                cam.serialNumber = decodeCBytes(devInfo.szSerialNo);
+                cam.model = decodeCBytes(devInfo.szDetailType);
+                if (cam.model.isEmpty()) cam.model = decodeCBytes(devInfo.szDeviceType);
+                cam.firmware = decodeCBytes(devInfo.szDevSoftVersion);
+                cam.activated = (devInfo.byInitStatus & 0x01) != 0 || (devInfo.byInitStatus == 1);
+                cam.dhcpEnabled = devInfo.bDhcpEn;
+                cam.rawHandle = devInfo;
+                synchronized (list) {
+                    list.add(cam);
+                }
+            });
+            if (handle != 0) {
+                Thread.sleep(Math.max(800, timeoutMs));
+                INetSDK.StopSearchDevices(handle);
+            }
+        } catch (Throwable t) {
+            AppLogger.d(MODULE, "discoverDahua err=" + t.getMessage());
+        }
+        return list;
+    }
+
+    public OperationResult activateCamera(EthernetNetworkHelper ethHelper, DiscoveredCamera cam, String adminPassword) {
+        if (cam == null) {
+            return new OperationResult(false, "设备信息为空");
+        }
+        if (adminPassword == null || adminPassword.length() < 8) {
+            return new OperationResult(false, "激活密码至少需要 8 位字符");
+        }
+
+        boolean boundProcess = false;
+        if (ethHelper != null && ethHelper.isEthernetConnected()) {
+            boundProcess = ethHelper.bindProcessToEthernet(true);
+        }
+
+        try {
+            if (cam.protocol == ProtocolType.DAHUA && cam.rawHandle instanceof DEVICE_NET_INFO_EX) {
+                DEVICE_NET_INFO_EX info = (DEVICE_NET_INFO_EX) cam.rawHandle;
+                NET_IN_INIT_DEVICE_ACCOUNT in = new NET_IN_INIT_DEVICE_ACCOUNT();
+                copyToCBytes("admin", in.szUserName);
+                copyToCBytes(adminPassword, in.szPwd);
+                in.szMac = info.szMac;
+                in.byPwdResetWay = info.byPwdResetWay;
+                NET_OUT_INIT_DEVICE_ACCOUNT out = new NET_OUT_INIT_DEVICE_ACCOUNT();
+                boolean ok = INetSDK.InitDevAccount(in, out, 5000, null);
+                if (ok) {
+                    cam.activated = true;
+                    log("[Dahua] 激活成功: " + cam.ip);
+                    return new OperationResult(true, "大华设备激活成功");
+                }
+                int err = INetSDK.GetLastError();
+                log("[Dahua] 激活失败: err=" + err);
+                return new OperationResult(false, "大华激活失败 (err=" + err + ")");
+            }
+
+            // 1. Hikvision SADP encrypted activation (exchangecode RSA-1024 + AES-128-ECB)
+            try {
+                KeyPair kp = SadpCryptoHelper.generateRsa1024KeyPair();
+                byte[] szRandom = exchangeSadpCode(ethHelper, cam.mac, kp);
+                if (szRandom != null && szRandom.length >= 16) {
+                    String encPwd = SadpCryptoHelper.encryptActivatePassword(szRandom, adminPassword);
+                    String uuid = UUID.randomUUID().toString().toUpperCase(Locale.US);
+                    String xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                            + "<Probe><Uuid>" + uuid + "</Uuid>"
+                            + "<MAC>" + escXml(cam.mac) + "</MAC>"
+                            + "<Types>activate</Types>"
+                            + "<Password>" + escXml(encPwd) + "</Password>"
+                            + "</Probe>";
+                    String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
+                    if (isSadpSuccess(resp) || (resp != null && resp.contains("<Activated>true</Activated>"))) {
+                        cam.activated = true;
+                        log("[SADP] 海康设备 " + cam.ip + " 加密握手激活成功");
+                        return new OperationResult(true, "海康设备加密激活成功");
+                    }
+                    log("[SADP] 加密激活返回未确认: " + summarizeXmlResult(resp));
+                }
+            } catch (Throwable t) {
+                log("[SADP] exchangecode 握手异常，尝试兼容模式: " + t.getMessage());
+            }
+
+            // 2. Fallback: legacy plaintext SADP activate
+            String uuid = UUID.randomUUID().toString().toUpperCase(Locale.US);
+            String xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                    + "<Probe><Uuid>" + uuid + "</Uuid>"
+                    + "<Types>activate</Types>"
+                    + "<MAC>" + escXml(cam.mac) + "</MAC>"
+                    + "<Password>" + escXml(adminPassword) + "</Password>"
+                    + "<PW>" + escXml(adminPassword) + "</PW>"
+                    + "</Probe>";
+            String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
+            if (isSadpSuccess(resp) || (resp != null && resp.contains("<Activated>true</Activated>"))) {
+                cam.activated = true;
+                log("[SADP] 海康设备 " + cam.ip + " 兼容模式激活成功");
+                return new OperationResult(true, "海康设备激活成功");
+            }
+            return new OperationResult(false, "海康激活失败（密码需 8-16 位且含数字/字母/符号中至少两类；请查看底部诊断日志）");
+        } finally {
+            if (boundProcess && ethHelper != null) {
+                ethHelper.bindProcessToEthernet(false);
+            }
+        }
+    }
+
+    public OperationResult modifyCameraIp(
+            EthernetNetworkHelper ethHelper,
+            DiscoveredCamera cam,
+            String newIp,
+            String subnetMask,
+            String gateway,
+            String adminPassword
+    ) {
+        if (cam == null) return new OperationResult(false, "设备信息为空");
+        if (newIp == null || newIp.trim().isEmpty()) return new OperationResult(false, "新 IP 不能为空");
+        String targetIp = newIp.trim();
+        String mask = (subnetMask == null || subnetMask.trim().isEmpty()) ? "255.255.255.0" : subnetMask.trim();
+        String gw = gateway == null ? "" : gateway.trim();
+        String pwd = adminPassword != null ? adminPassword : "";
+
+        boolean boundProcess = false;
+        if (ethHelper != null && ethHelper.isEthernetConnected()) {
+            boundProcess = ethHelper.bindProcessToEthernet(true);
+        }
+
+        try {
+            if (cam.protocol == ProtocolType.DAHUA && cam.rawHandle instanceof DEVICE_NET_INFO_EX) {
+                DEVICE_NET_INFO_EX info = (DEVICE_NET_INFO_EX) cam.rawHandle;
+                copyToCBytes(targetIp, info.szIP);
+                copyToCBytes(mask, info.szSubmask);
+                if (!gw.isEmpty()) copyToCBytes(gw, info.szGateway);
+                copyToCBytes("admin", info.szUserName);
+                copyToCBytes(pwd, info.szPassWord);
+                info.bDhcpEn = false;
+                boolean ok = INetSDK.ModifyDevice(info, 5000);
+                if (ok) {
+                    cam.ip = targetIp;
+                    cam.subnetMask = mask;
+                    cam.gateway = gw;
+                    log("[Dahua] 改 IP 成功: " + cam.ip);
+                    return new OperationResult(true, "大华设备改 IP 成功: " + cam.ip);
+                }
+                int err = INetSDK.GetLastError();
+                log("[Dahua] 改 IP 失败: err=" + err);
+                return new OperationResult(false, "大华改 IP 失败 (err=" + err + ")");
+            }
+
+            // 1. Hikvision SADP update with Base64(MD5(password)) + PWErrorParse
+            try {
+                String md5B64 = SadpCryptoHelper.encodeMd5Base64Password(pwd);
+                String uuid = UUID.randomUUID().toString().toUpperCase(Locale.US);
+                String xml = buildSadpUpdateXml(uuid, cam, md5B64, targetIp, mask, gw, true);
+                String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
+                if (isSadpSuccess(resp)) {
+                    cam.ip = targetIp;
+                    cam.subnetMask = mask;
+                    cam.gateway = gw;
+                    log("[SADP] MD5-Base64 改 IP 成功: " + cam.ip);
+                    return new OperationResult(true, "海康设备改 IP 成功: " + cam.ip);
+                }
+                log("[SADP] MD5-Base64 改 IP 未成功: " + summarizeXmlResult(resp));
+            } catch (Throwable t) {
+                log("[SADP] MD5-Base64 改 IP 异常: " + t.getMessage());
+            }
+
+            // 2. Fallback: SADP exchangecode + AES-128-ECB encrypted update
+            try {
+                KeyPair kp = SadpCryptoHelper.generateRsa1024KeyPair();
+                byte[] szRandom = exchangeSadpCode(ethHelper, cam.mac, kp);
+                if (szRandom != null && szRandom.length >= 16) {
+                    String encPwd = SadpCryptoHelper.encryptActivatePassword(szRandom, pwd);
+                    String uuid = UUID.randomUUID().toString().toUpperCase(Locale.US);
+                    String xml = buildSadpUpdateXml(uuid, cam, encPwd, targetIp, mask, gw, false);
+                    String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
+                    if (isSadpSuccess(resp)) {
+                        cam.ip = targetIp;
+                        cam.subnetMask = mask;
+                        cam.gateway = gw;
+                        log("[SADP] exchangecode 加密改 IP 成功: " + cam.ip);
+                        return new OperationResult(true, "海康设备改 IP 成功: " + cam.ip);
+                    }
+                }
+            } catch (Throwable t) {
+                log("[SADP] exchangecode 改 IP 异常: " + t.getMessage());
+            }
+
+            // 3. Fallback: ISAPI HTTP PUT (same-subnet fallback with Digest Auth)
+            if (cam.ip != null && !cam.ip.isEmpty() && !pwd.isEmpty()) {
+                OperationResult isapiRes = modifyIpViaIsapi(ethHelper, cam, targetIp, mask, gw, "admin", pwd);
+                if (isapiRes.success) {
+                    cam.ip = targetIp;
+                    cam.subnetMask = mask;
+                    cam.gateway = gw;
+                    return isapiRes;
+                }
+            }
+
+            return new OperationResult(false, "改 IP 未收到成功响应，请检查管理员密码是否正确");
+        } finally {
+            if (boundProcess && ethHelper != null) {
+                ethHelper.bindProcessToEthernet(false);
+            }
+        }
+    }
+
+    public OperationResult batchModifyIps(
+            EthernetNetworkHelper ethHelper,
+            List<DiscoveredCamera> cameras,
+            String startIp,
+            String subnetMask,
+            String gateway,
+            String adminPassword
+    ) {
+        if (cameras == null || cameras.isEmpty()) {
+            return new OperationResult(false, "未选择任何设备");
+        }
+        List<String> targetIps;
+        try {
+            targetIps = SadpCryptoHelper.allocateSequentialIps(startIp, cameras.size());
+        } catch (IllegalArgumentException e) {
+            return new OperationResult(false, e.getMessage());
+        }
+
+        int okCount = 0;
+        StringBuilder detail = new StringBuilder();
+        for (int i = 0; i < cameras.size(); i++) {
+            DiscoveredCamera cam = cameras.get(i);
+            String assignedIp = targetIps.get(i);
+            OperationResult r = modifyCameraIp(ethHelper, cam, assignedIp, subnetMask, gateway, adminPassword);
+            if (r.success) {
+                okCount++;
+            } else {
+                detail.append(cam.ip).append(" -> ").append(assignedIp).append(": ").append(r.message).append("\n");
+            }
+        }
+        String summary = "批量改 IP 完成: 成功 " + okCount + "/" + cameras.size()
+                + (detail.length() > 0 ? "\n失败明细:\n" + detail : "");
+        return new OperationResult(okCount == cameras.size(), summary);
+    }
+
+    public OperationResult factoryResetCamera(EthernetNetworkHelper ethHelper, DiscoveredCamera cam, String adminPassword) {
+        if (cam == null) return new OperationResult(false, "设备信息为空");
+        if (cam.ip == null || cam.ip.isEmpty()) return new OperationResult(false, "设备 IP 为空，无法执行恢复出厂");
+        String pwd = adminPassword != null ? adminPassword : "";
+
+        boolean boundProcess = false;
+        if (ethHelper != null && ethHelper.isEthernetConnected()) {
+            boundProcess = ethHelper.bindProcessToEthernet(true);
+        }
+
+        try {
+            if (cam.protocol == ProtocolType.HIKVISION) {
+                // 1. Try HCNetSDK NET_DVR_RemoteControl(3420, CompleteRestoreInfo) for TRUE full factory reset
+                int userId = loginHikvision(cam.ip, cam.port > 0 ? cam.port : 8000, "admin", pwd);
+                boolean softRestoreFallback = false;
+                if (userId >= 0) {
+                    try {
+                        CompleteRestoreInfo info = new CompleteRestoreInfo();
+                        info.dwSize = info.size();
+                        info.dwChannel = 1;
+                        info.write();
+                        boolean fullOk = HCNetSDKJNAInstance.getInstance().NET_DVR_RemoteControl(
+                                userId, 3420, info.getPointer(), info.size());
+                        int err = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
+                        log("[Reset] HCNetSDK RemoteControl(3420 完全恢复) ok=" + fullOk + " err=" + err);
+                        if (fullOk) {
+                            return new OperationResult(true, "已下发完全恢复出厂指令（设备将重启并恢复未激活状态）");
+                        }
+                        softRestoreFallback = true;
+                    } finally {
+                        HCNetSDKJNAInstance.getInstance().NET_DVR_Logout(userId);
+                    }
+                } else {
+                    int err = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
+                    log("[Reset] HCNetSDK 登录失败 (" + cam.ip + ", err=" + err + ")，尝试 ISAPI Digest...");
+                }
+
+                // 2. Try ISAPI full factory reset endpoints (Digest Auth)
+                int httpPort = cam.httpPort > 0 ? cam.httpPort : 80;
+                String[] endpoints = new String[]{
+                        "/ISAPI/System/factoryReset?mode=full",
+                        "/ISAPI/System/factoryDefault?type=full",
+                        "/ISAPI/System/factoryReset?mode=basic"
+                };
+                String lastErr = "";
+                for (String ep : endpoints) {
+                    OperationResult isapiRes = isapiPut(ethHelper, cam.ip, httpPort, ep, "", "admin", pwd);
+                    log("[Reset] ISAPI PUT " + ep + " -> " + isapiRes.message);
+                    if (isapiRes.success) {
+                        return new OperationResult(true, "ISAPI 已触发完全恢复出厂设置（设备将重启）");
+                    }
+                    lastErr = isapiRes.message;
+                }
+
+                // 3. Last resort: NET_DVR_RestoreConfig (soft restore - may keep IP/password on some models)
+                if (softRestoreFallback) {
+                    int uid2 = loginHikvision(cam.ip, cam.port > 0 ? cam.port : 8000, "admin", pwd);
+                    if (uid2 >= 0) {
+                        try {
+                            boolean softOk = HCNetSDK.getInstance().NET_DVR_RestoreConfig(uid2);
+                            int err2 = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
+                            log("[Reset] HCNetSDK NET_DVR_RestoreConfig(简单恢复) ok=" + softOk + " err=" + err2);
+                            if (softOk) {
+                                return new OperationResult(true, "已执行参数恢复（该机型不支持远程完全恢复，IP/密码可能保留）");
+                            }
+                        } finally {
+                            HCNetSDKJNAInstance.getInstance().NET_DVR_Logout(uid2);
+                        }
+                    }
+                }
+                return new OperationResult(false, "恢复出厂失败 (" + lastErr + "；请确保相机与手机在同一网段且密码正确)");
+            }
+
+            return new OperationResult(false, "当前协议暂不支持一键恢复出厂（仅海康设备支持）");
+        } finally {
+            if (boundProcess && ethHelper != null) {
+                ethHelper.bindProcessToEthernet(false);
+            }
+        }
+    }
+
+    public OperationResult mountCamerasToNvr(
+            EthernetNetworkHelper ethHelper,
+            DeviceInfo nvrDevice,
+            List<DiscoveredCamera> cameras,
+            String camUser,
+            String camPass
+    ) {
+        if (nvrDevice == null || nvrDevice.getIp() == null || nvrDevice.getIp().isEmpty()) {
+            return new OperationResult(false, "目标 NVR 设备无效");
+        }
+        if (cameras == null || cameras.isEmpty()) {
+            return new OperationResult(false, "未选择要挂载的相机");
+        }
+        if (nvrDevice.getProtocol() != ProtocolType.HIKVISION) {
+            return new OperationResult(false, "目前仅支持海康 NVR 一键挂载通道");
+        }
+
+        boolean boundProcess = false;
+        if (ethHelper != null && ethHelper.isEthernetConnected()) {
+            boundProcess = ethHelper.bindProcessToEthernet(true);
+        }
+
+        int nvrUserId = -1;
+        try {
+            int nvrPort = nvrDevice.getPort() > 0 ? nvrDevice.getPort() : 8000;
+            nvrUserId = loginHikvision(nvrDevice.getIp(), nvrPort, nvrDevice.getUsername(), nvrDevice.getPassword());
+            if (nvrUserId < 0) {
+                int err = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
+                return new OperationResult(false, "登录 NVR 失败 (" + nvrDevice.getIp() + ", err=" + err + ")");
+            }
+            log("[NVR] 已登录海康 NVR: " + nvrDevice.getIp() + " (userId=" + nvrUserId + ")");
+
+            NET_DVR_IPPARACFG_V40 firstCfg = new NET_DVR_IPPARACFG_V40();
+            if (!HCNetSDK.getInstance().NET_DVR_GetDVRConfig(nvrUserId, HCNetSDK.NET_DVR_GET_IPPARACFG_V40, 0, firstCfg)) {
+                int err = HCNetSDK.getInstance().NET_DVR_GetLastError();
+                return new OperationResult(false, "读取 NVR IP 通道配置失败 (err=" + err + ")");
+            }
+
+            int groupNum = Math.max(1, firstCfg.dwGroupNum > 0 ? firstCfg.dwGroupNum : (firstCfg.dwDChanNum + 63) / 64);
+            int totalDChan = firstCfg.dwDChanNum;
+            int mountedCount = 0;
+            StringBuilder report = new StringBuilder();
+            int camIdx = 0;
+
+            for (int g = 0; g < groupNum && camIdx < cameras.size(); g++) {
+                NET_DVR_IPPARACFG_V40 cfg = (g == 0) ? firstCfg : new NET_DVR_IPPARACFG_V40();
+                if (g > 0 && !HCNetSDK.getInstance().NET_DVR_GetDVRConfig(nvrUserId, HCNetSDK.NET_DVR_GET_IPPARACFG_V40, g, cfg)) {
+                    continue;
+                }
+                if (cfg.struIPChanInfo == null || cfg.struIPDevInfo == null) {
+                    continue;
+                }
+
+                // Collect active IPIDs in this group
+                Set<Integer> usedIpIds = new HashSet<>();
+                for (NET_DVR_IPCHANINFO ch : cfg.struIPChanInfo) {
+                    if (ch != null && ch.byEnable == 1 && (ch.byIPID & 0xFF) > 0) {
+                        usedIpIds.add(ch.byIPID & 0xFF);
+                    }
+                }
+
+                boolean groupDirty = false;
+                int maxSlots = Math.min(64, cfg.struIPChanInfo.length);
+                for (int slot = 0; slot < maxSlots && camIdx < cameras.size(); slot++) {
+                    int globalIdx = g * 64 + slot;
+                    if (totalDChan > 0 && globalIdx >= totalDChan) break;
+
+                    NET_DVR_IPCHANINFO ch = cfg.struIPChanInfo[slot];
+                    if (ch == null || ch.byEnable != 0) continue;
+
+                    // Find a free IPDevInfo slot (treat disabled or 0.0.0.0 / unused IPID as free)
+                    int freeDevIdx = findFreeIpDevSlot(cfg.struIPDevInfo, usedIpIds);
+                    if (freeDevIdx < 0) break;
+
+                    DiscoveredCamera cam = cameras.get(camIdx++);
+                    NET_DVR_IPDEVINFO_V31 dev = cfg.struIPDevInfo[freeDevIdx];
+                    dev.byEnable = 1;
+                    dev.byProType = (byte) (cam.protocol == ProtocolType.ONVIF ? 5 : 0);
+                    copyToCBytes(camUser, dev.sUserName);
+                    copyToCBytes(camPass, dev.sPassword);
+                    copyToCBytes(cam.ip, dev.struIP.sIpV4);
+                    dev.wDVRPort = cam.port > 0 ? cam.port : (cam.protocol == ProtocolType.ONVIF ? 80 : 8000);
+
+                    ch.byEnable = 1;
+                    ch.byIPID = (byte) (freeDevIdx + 1);
+                    ch.byChannel = 1;
+                    usedIpIds.add(freeDevIdx + 1);
+                    groupDirty = true;
+
+                    int dChanNo = firstCfg.dwStartDChan + globalIdx;
+                    report.append("D").append(globalIdx + 1).append(" (ch").append(dChanNo).append(") <- ").append(cam.ip).append("\n");
+                    mountedCount++;
+                }
+
+                if (groupDirty) {
+                    boolean setOk = HCNetSDK.getInstance().NET_DVR_SetDVRConfig(nvrUserId, HCNetSDK.NET_DVR_SET_IPPARACFG_V40, g, cfg);
+                    if (!setOk) {
+                        int err = HCNetSDK.getInstance().NET_DVR_GetLastError();
+                        log("[NVR] 写入组 " + g + " 失败 (err=" + err + ")");
+                        return new OperationResult(false, "写入 NVR 通道配置失败 (err=" + err + "，若为 err=11 请检查 NVR 通道协议或固件限制)");
+                    }
+                    log("[NVR] 组 " + g + " 通道配置写入成功");
+                }
+            }
+
+            if (mountedCount == 0) {
+                return new OperationResult(false, "未找到空闲 NVR 通道槽位");
+            }
+            return new OperationResult(true, "成功挂载 " + mountedCount + " 路相机到 NVR:\n" + report.toString().trim());
+        } finally {
+            if (nvrUserId >= 0) {
+                HCNetSDKJNAInstance.getInstance().NET_DVR_Logout(nvrUserId);
+            }
+            if (boundProcess && ethHelper != null) {
+                ethHelper.bindProcessToEthernet(false);
+            }
+        }
+    }
+
+    private static int findFreeIpDevSlot(NET_DVR_IPDEVINFO_V31[] devs, Set<Integer> usedIpIds) {
+        if (devs == null) return -1;
+        for (int i = 0; i < devs.length; i++) {
+            int ipId = i + 1;
+            NET_DVR_IPDEVINFO_V31 d = devs[i];
+            if (d == null) continue;
+            String existingIp = d.struIP != null ? decodeCBytes(d.struIP.sIpV4) : "";
+            boolean isZeroOrEmpty = existingIp.isEmpty() || "0.0.0.0".equals(existingIp);
+            if (d.byEnable == 0 && (isZeroOrEmpty || !usedIpIds.contains(ipId))) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private byte[] exchangeSadpCode(EthernetNetworkHelper ethHelper, String mac, KeyPair keyPair) {
+        String pubB64 = SadpCryptoHelper.encodeRsaPublicKeyPkcs1Base64(keyPair.getPublic().getEncoded());
+        String uuid = UUID.randomUUID().toString().toUpperCase(Locale.US);
+        String xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                + "<Probe><Uuid>" + uuid + "</Uuid>"
+                + "<MAC>" + escXml(mac) + "</MAC>"
+                + "<Types>exchangecode</Types>"
+                + "<Code>" + escXml(pubB64) + "</Code>"
+                + "</Probe>";
+        String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
+        if (resp == null) {
+            log("[SADP] exchangecode 超时未收到设备响应 (UDP 37020)");
+            return null;
+        }
+        if (!isSadpSuccess(resp)) {
+            log("[SADP] exchangecode 被设备拒绝: " + summarizeXmlResult(resp));
+            return null;
+        }
+        String codeB64 = extractXmlTag(resp, "Code");
+        if (codeB64.isEmpty()) {
+            return null;
+        }
+        try {
+            byte[] szRandom = SadpCryptoHelper.decryptExchangeCode(keyPair.getPrivate(), codeB64);
+            log("[SADP] exchangecode 密钥交换成功 (key_len=" + szRandom.length + ")");
+            return szRandom;
+        } catch (Throwable t) {
+            log("[SADP] exchangecode RSA 解密失败: " + t.getMessage());
+            return null;
+        }
+    }
+
+    private String buildSadpUpdateXml(
+            String uuid,
+            DiscoveredCamera cam,
+            String encodedPassword,
+            String newIp,
+            String mask,
+            String gw,
+            boolean includePwErrorParse
+    ) {
+        return "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
+                + "<Probe><Uuid>" + uuid + "</Uuid>"
+                + "<Types>update</Types>"
+                + (includePwErrorParse ? "<PWErrorParse>true</PWErrorParse>" : "")
+                + "<MAC>" + escXml(cam.mac) + "</MAC>"
+                + "<Password>" + escXml(encodedPassword) + "</Password>"
+                + "<IPv4Address>" + escXml(newIp) + "</IPv4Address>"
+                + "<CommandPort>" + (cam.port > 0 ? cam.port : 8000) + "</CommandPort>"
+                + "<IPv4SubnetMask>" + escXml(mask) + "</IPv4SubnetMask>"
+                + "<IPv4Gateway>" + escXml(gw) + "</IPv4Gateway>"
+                + "<IPv6Address>" + escXml(cam.ipv6Address) + "</IPv6Address>"
+                + "<IPv6Gateway>" + escXml(cam.ipv6Gateway) + "</IPv6Gateway>"
+                + "<IPv6MaskLen>" + escXml(cam.ipv6MaskLen) + "</IPv6MaskLen>"
+                + "<DHCP>false</DHCP>"
+                + "<HttpPort>" + (cam.httpPort > 0 ? cam.httpPort : 80) + "</HttpPort>"
+                + "</Probe>";
+    }
+
+    /**
+     * Send a single SADP UDP multicast packet to 239.255.255.250:37020 (no duplicate broadcast)
+     * and wait for a ProbeMatch whose &lt;Uuid&gt; matches {@code expectedUuid}.
+     */
+    private String sendSadpCommand(EthernetNetworkHelper ethHelper, String xml, String expectedUuid, int timeoutMs) {
+        MulticastSocket rxSocket = null;
+        MulticastSocket txSocket = null;
+        try {
+            rxSocket = createSadpMulticastRxSocket(ethHelper, 200);
+            txSocket = createBoundMulticastSocket(ethHelper, 120);
+            byte[] data = xml.getBytes(StandardCharsets.UTF_8);
+            txSocket.send(new DatagramPacket(data, data.length, InetAddress.getByName(SADP_MULTICAST_IP), SADP_PORT));
+
+            long deadline = System.currentTimeMillis() + timeoutMs;
+            byte[] buf = new byte[8192];
+            while (System.currentTimeMillis() < deadline) {
+                for (MulticastSocket sock : new MulticastSocket[]{rxSocket, txSocket}) {
+                    if (sock == null) continue;
+                    try {
+                        DatagramPacket resp = new DatagramPacket(buf, buf.length);
+                        sock.receive(resp);
+                        String respXml = new String(resp.getData(), 0, resp.getLength(), StandardCharsets.UTF_8);
+                        if (!respXml.contains("<ProbeMatch")) {
+                            // Ignore our own multicast loopback <Probe> packet
+                            continue;
+                        }
+                        String respUuid = extractXmlTag(respXml, "Uuid");
+                        if (expectedUuid == null || expectedUuid.isEmpty()
+                                || respUuid.isEmpty() || expectedUuid.equalsIgnoreCase(respUuid)) {
+                            return respXml;
+                        }
+                    } catch (SocketTimeoutException ignored) {
+                    }
+                }
+            }
+            return null;
+        } catch (Throwable t) {
+            AppLogger.d(MODULE, "sendSadpCommand err=" + t.getMessage());
+            return null;
+        } finally {
+            closeQuietly(rxSocket);
+            closeQuietly(txSocket);
+        }
+    }
+
+    /**
+     * Create a MulticastSocket bound to UDP 37020 and joined to 239.255.255.250
+     * so multicast ProbeMatch replies from unactivated/cross-subnet cameras are received.
+     */
+    private MulticastSocket createSadpMulticastRxSocket(EthernetNetworkHelper ethHelper, int soTimeoutMs) {
+        try {
+            MulticastSocket rx = new MulticastSocket(null);
+            rx.setReuseAddress(true);
+            rx.bind(new InetSocketAddress(SADP_PORT));
+            rx.setSoTimeout(soTimeoutMs);
+            InetAddress group = InetAddress.getByName(SADP_MULTICAST_IP);
+            if (ethHelper != null) {
+                try {
+                    ethHelper.bindSocket(rx);
+                } catch (Throwable ignored) {
+                }
+                NetworkInterface nic = ethHelper.getEthernetNetworkInterface();
+                if (nic != null) {
+                    try {
+                        rx.joinGroup(new InetSocketAddress(group, SADP_PORT), nic);
+                        return rx;
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            try {
+                rx.joinGroup(group);
+            } catch (Throwable ignored) {
+            }
+            return rx;
+        } catch (Throwable t) {
+            AppLogger.d(MODULE, "createSadpMulticastRxSocket err=" + t.getMessage());
+            return null;
+        }
+    }
+
+    private MulticastSocket createBoundMulticastSocket(EthernetNetworkHelper ethHelper, int soTimeoutMs) throws Exception {
+        MulticastSocket socket = new MulticastSocket(null);
+        socket.setReuseAddress(true);
+        socket.bind(new InetSocketAddress(0));
+        socket.setTimeToLive(4);
+        socket.setSoTimeout(soTimeoutMs);
+        if (ethHelper != null) {
+            ethHelper.bindSocket(socket);
+            NetworkInterface nic = ethHelper.getEthernetNetworkInterface();
+            if (nic != null) {
+                try {
+                    socket.setNetworkInterface(nic);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return socket;
+    }
+
+    private int loginHikvision(String ip, int port, String user, String pass) {
+        try {
+            HCNetSDK.getInstance().NET_DVR_Init();
+            HCNetSDKByJNA.NET_DVR_USER_LOGIN_INFO loginInfo = new HCNetSDKByJNA.NET_DVR_USER_LOGIN_INFO();
+            copyToCBytes(ip, loginInfo.sDeviceAddress);
+            copyToCBytes(user != null ? user : "admin", loginInfo.sUserName);
+            copyToCBytes(pass != null ? pass : "", loginInfo.sPassword);
+            loginInfo.wPort = (short) port;
+            HCNetSDKByJNA.NET_DVR_DEVICEINFO_V40 devInfo = new HCNetSDKByJNA.NET_DVR_DEVICEINFO_V40();
+            loginInfo.write();
+            return HCNetSDKJNAInstance.getInstance().NET_DVR_Login_V40(loginInfo.getPointer(), devInfo.getPointer());
+        } catch (Throwable t) {
+            log("[HCNetSDK] 登录异常: " + t.getMessage());
+            return -1;
+        }
+    }
+
+    private OperationResult modifyIpViaIsapi(
+            EthernetNetworkHelper ethHelper,
+            DiscoveredCamera cam,
+            String newIp,
+            String mask,
+            String gw,
+            String user,
+            String pass
+    ) {
+        String body = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<IPAddress xmlns=\"http://www.hikvision.com/ver20/XMLSchema\">"
+                + "<ipVersion>v4</ipVersion>"
+                + "<addressingType>static</addressingType>"
+                + "<ipAddress>" + escXml(newIp) + "</ipAddress>"
+                + "<subnetMask>" + escXml(mask) + "</subnetMask>"
+                + (gw.isEmpty() ? "" : "<DefaultGateway><ipAddress>" + escXml(gw) + "</ipAddress></DefaultGateway>")
+                + "</IPAddress>";
+        OperationResult res = isapiPut(ethHelper, cam.ip, cam.httpPort > 0 ? cam.httpPort : 80,
+                "/ISAPI/System/Network/interfaces/1/ipAddress", body, user, pass);
+        if (res.success) {
+            log("[ISAPI] 改 IP 成功: " + newIp);
+            return new OperationResult(true, "ISAPI 改 IP 成功: " + newIp);
+        }
+        return res;
+    }
+
+    private OperationResult isapiPut(
+            EthernetNetworkHelper ethHelper,
+            String ip,
+            int httpPort,
+            String path,
+            String body,
+            String user,
+            String pass
+    ) {
+        try {
+            URL url = new URL("http://" + ip + ":" + httpPort + path);
+            String basicAuth = "Basic " + SadpCryptoHelper.base64Encode((user + ":" + pass).getBytes(StandardCharsets.UTF_8));
+            HttpURLConnection conn = openIsapiConnection(ethHelper, url);
+            try {
+                conn.setRequestMethod("PUT");
+                conn.setConnectTimeout(3000);
+                conn.setReadTimeout(4000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Authorization", basicAuth);
+                conn.setRequestProperty("Content-Type", "application/xml");
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+                int code = conn.getResponseCode();
+                if (code >= 200 && code < 300) {
+                    return new OperationResult(true, "HTTP " + code);
+                }
+                if (code == 401) {
+                    String wwwAuth = conn.getHeaderField("WWW-Authenticate");
+                    if (wwwAuth != null && wwwAuth.toLowerCase(Locale.US).contains("digest")) {
+                        conn.disconnect();
+                        String digestAuth = SadpCryptoHelper.buildDigestAuthHeader(wwwAuth, "PUT", path, user, pass);
+                        if (digestAuth != null) {
+                            HttpURLConnection conn2 = openIsapiConnection(ethHelper, url);
+                            try {
+                                conn2.setRequestMethod("PUT");
+                                conn2.setConnectTimeout(3000);
+                                conn2.setReadTimeout(4000);
+                                conn2.setDoOutput(true);
+                                conn2.setRequestProperty("Authorization", digestAuth);
+                                conn2.setRequestProperty("Content-Type", "application/xml");
+                                try (OutputStream os2 = conn2.getOutputStream()) {
+                                    os2.write(body.getBytes(StandardCharsets.UTF_8));
+                                }
+                                int code2 = conn2.getResponseCode();
+                                if (code2 >= 200 && code2 < 300) {
+                                    return new OperationResult(true, "HTTP " + code2);
+                                }
+                                return new OperationResult(false, "HTTP " + code2);
+                            } finally {
+                                conn2.disconnect();
+                            }
+                        }
+                    }
+                }
+                return new OperationResult(false, "HTTP " + code);
+            } finally {
+                conn.disconnect();
+            }
+        } catch (Throwable t) {
+            return new OperationResult(false, t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
+        }
+    }
+
+    private HttpURLConnection openIsapiConnection(EthernetNetworkHelper ethHelper, URL url) throws Exception {
+        if (ethHelper != null && ethHelper.getEthernetNetwork() != null) {
+            return (HttpURLConnection) ethHelper.getEthernetNetwork().openConnection(url);
+        }
+        return (HttpURLConnection) url.openConnection();
+    }
+
+    private static boolean isSadpSuccess(String resp) {
+        return resp != null && resp.contains("<Result>success</Result>");
+    }
+
+    private static String summarizeXmlResult(String resp) {
+        if (resp == null) return "无响应";
+        String r = extractXmlTag(resp, "Result");
+        return r.isEmpty() ? "未知响应" : ("Result=" + r);
+    }
+
+    public static DiscoveredCamera parseHikvisionSadpXml(String xml) {
+        if (xml == null || (!xml.contains("<ProbeMatch>") && !xml.contains("<MAC>") && !xml.contains("<IPv4Address>"))) {
+            return null;
+        }
+        DiscoveredCamera cam = new DiscoveredCamera();
+        cam.protocol = ProtocolType.HIKVISION;
+        cam.discoverySource = "SADP";
+        cam.mac = extractXmlTag(xml, "MAC");
+        cam.serialNumber = extractXmlTag(xml, "DeviceSN");
+        cam.model = extractXmlTag(xml, "DeviceDescription");
+        cam.firmware = extractXmlTag(xml, "SoftwareVersion");
+        cam.ip = extractXmlTag(xml, "IPv4Address");
+        cam.subnetMask = extractXmlTag(xml, "IPv4SubnetMask");
+        if (cam.subnetMask.isEmpty()) cam.subnetMask = "255.255.255.0";
+        cam.gateway = extractXmlTag(xml, "IPv4Gateway");
+        cam.ipv6Address = extractXmlTag(xml, "IPv6Address");
+        cam.ipv6Gateway = extractXmlTag(xml, "IPv6Gateway");
+        cam.ipv6MaskLen = extractXmlTag(xml, "IPv6MaskLen");
+        String cmdPort = extractXmlTag(xml, "CommandPort");
+        cam.port = parseIntOrDefault(cmdPort, 8000);
+        String httpPort = extractXmlTag(xml, "HttpPort");
+        cam.httpPort = parseIntOrDefault(httpPort, 80);
+        String act = extractXmlTag(xml, "Activated");
+        if (!act.isEmpty()) {
+            cam.activated = "true".equalsIgnoreCase(act) || "1".equals(act);
+        }
+        String dhcp = extractXmlTag(xml, "DHCP");
+        cam.dhcpEnabled = "true".equalsIgnoreCase(dhcp) || "1".equals(dhcp);
+        if (cam.ip.isEmpty() && cam.mac.isEmpty()) {
+            return null;
+        }
+        return cam;
+    }
+
+    public static DiscoveredCamera parseOnvifProbeMatchXml(String xml) {
+        if (xml == null || !xml.contains("XAddrs")) {
+            return null;
+        }
+        String xaddrs = extractXmlTagNS(xml, "XAddrs");
+        if (xaddrs.isEmpty()) return null;
+        String firstUrl = xaddrs.trim().split("\\s+")[0];
+
+        DiscoveredCamera cam = new DiscoveredCamera();
+        cam.protocol = ProtocolType.ONVIF;
+        cam.discoverySource = "ONVIF";
+        cam.onvifXAddr = firstUrl;
+        cam.activated = true;
+
+        Matcher m = Pattern.compile("https?://([^/:]+)(?::(\\d+))?").matcher(firstUrl);
+        if (m.find()) {
+            cam.ip = m.group(1);
+            cam.httpPort = m.group(2) != null ? parseIntOrDefault(m.group(2), 80) : 80;
+            cam.port = cam.httpPort;
+        }
+        String scopes = extractXmlTagNS(xml, "Scopes");
+        Matcher nm = Pattern.compile("onvif://www\\.onvif\\.org/name/([^\\s<]+)").matcher(scopes);
+        if (nm.find()) {
+            cam.model = nm.group(1).replace("%20", " ");
+        } else {
+            cam.model = "ONVIF 设备";
+        }
+        if (cam.ip.isEmpty()) return null;
+        return cam;
+    }
+
+    private static String extractXmlTag(String xml, String tag) {
+        Matcher m = Pattern.compile("<" + tag + ">([^<]*)</" + tag + ">", Pattern.CASE_INSENSITIVE).matcher(xml);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
+    private static String extractXmlTagNS(String xml, String localTag) {
+        Matcher m = Pattern.compile("<(?:[a-zA-Z0-9_]+:)?" + localTag + ">([^<]*)</(?:[a-zA-Z0-9_]+:)?" + localTag + ">",
+                Pattern.CASE_INSENSITIVE).matcher(xml);
+        return m.find() ? m.group(1).trim() : "";
+    }
+
+    private static int parseIntOrDefault(String raw, int def) {
+        try {
+            return raw == null || raw.isEmpty() ? def : Integer.parseInt(raw.trim());
+        } catch (NumberFormatException e) {
+            return def;
+        }
+    }
+
+    private static String escXml(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private static String decodeCBytes(byte[] raw) {
+        if (raw == null) return "";
+        int len = 0;
+        while (len < raw.length && raw[len] != 0) len++;
+        return new String(raw, 0, len, StandardCharsets.UTF_8).trim();
+    }
+
+    private static void copyToCBytes(String src, byte[] dst) {
+        if (dst == null || src == null) return;
+        byte[] b = src.getBytes(StandardCharsets.UTF_8);
+        int n = Math.min(b.length, Math.max(0, dst.length - 1));
+        Arrays.fill(dst, (byte) 0);
+        System.arraycopy(b, 0, dst, 0, n);
+    }
+
+    private static void closeQuietly(MulticastSocket socket) {
+        if (socket != null) {
+            try {
+                socket.close();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static WifiManager.MulticastLock acquireMulticastLock(Context context) {
+        if (context == null) return null;
+        try {
+            WifiManager wm = (WifiManager) context.getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null) {
+                WifiManager.MulticastLock lock = wm.createMulticastLock("WeViewCamLanDiscovery");
+                lock.setReferenceCounted(false);
+                lock.acquire();
+                return lock;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static void releaseMulticastLock(WifiManager.MulticastLock lock) {
+        if (lock != null) {
+            try {
+                if (lock.isHeld()) lock.release();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static class CompleteRestoreInfo extends Structure {
+        public int dwSize;
+        public int dwChannel;
+        public byte[] byRes = new byte[64];
+
+        @Override
+        protected List<String> getFieldOrder() {
+            return Arrays.asList("dwSize", "dwChannel", "byRes");
+        }
+    }
+}

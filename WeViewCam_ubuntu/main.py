@@ -10,6 +10,9 @@ import sys
 import ctypes
 import faulthandler
 
+# Avoid OpenSSL 3.0 legacy provider load failures when Hikvision SDK libcrypto.so.3 is in LD_LIBRARY_PATH
+os.environ.setdefault("CRYPTOGRAPHY_OPENSSL_NO_LEGACY", "1")
+
 # Enable C-level crash trace capture for SIGSEGV, SIGABRT, SIGFPE, SIGILL
 try:
     faulthandler.enable(all_threads=True)

@@ -4,6 +4,38 @@
 
 ---
 
+## [v26.12.002] - 2026-12-06
+
+本次更新全面升级 **Windows / Ubuntu / Android** 三端的局域网摄像机发现、跨网段激活、改 IP、恢复出厂及一键挂载 NVR 工具链（并同步发布独立 Python 库 `weviewcam_discovery` 与桌面工具 `CamDiscoveryTool`）。
+
+### 🌟 核心更新 (Windows & Ubuntu & Android)
+
+1. **跨网段海康 SADP 加密激活与改 IP 全面打通（含纯 Python / 纯 Java 实现）**：
+   - 修复跨网段海康 SADP `exchangecode` 密钥交换协议：生成 RSA-1024 PKCS#1 公钥（`MIGJAoGB...`），以 `RSA/ECB/PKCS1Padding` 解密设备返回的 `szRandom`，再使用 `AES-128-ECB`（`key = szRandom[0..16)`，`plaintext = szRandom[0..16) + pwd_zero_16`）加密激活密码，不依赖官方闭源库即可在 Linux/Android 完成跨网段加密激活；
+   - 修复 SADP `update` 改 IP：`Password` 采用 `Base64(MD5(password))` 并附带 `<PWErrorParse>true</PWErrorParse>` 与原端口/IPv6 字段（失败后自动回退 `exchangecode` 加密与 ISAPI Digest）；
+   - 修复命令包重复发送 `255.255.255.255` 广播导致设备回包冲突及组播回环自收的问题：命令包改为仅向 `239.255.255.250:37020` 单次组播，并按 `<ProbeMatch>` + `<Uuid>` 精确匹配回包。
+
+2. **Android 端 Type-C 有线直连工具箱全面同步 (`v26.12.002`)**：
+   - 新增 [SadpCryptoHelper.java](file:///D:/code/WeViewCam/WeViewCam-Open/WeViewCam_android/app/src/main/java/com/weviewcam/client/core/discovery/SadpCryptoHelper.java)：提供纯 Java RSA-1024 PKCS#1、AES-128-ECB、MD5-Base64、RFC 2617 HTTP Digest 认证及跳过 `.0`/`.255` 的批量顺序 IP 分配；
+   - 修复 Android 未激活设备发现失败：在 `LanDeviceDiscoveryManager` 中增加绑定 `UDP 37020` 并加入 `239.255.255.250` 组播组的接收 Socket，与发送 Socket 双路接收组播/广播 `ProbeMatch`；
+   - 修复 Android 恢复出厂提示成功但未重置的问题：优先调用 `HCNetSDKJNAInstance.NET_DVR_RemoteControl(userId, 3420, CompleteRestoreInfo)` 执行完全恢复出厂，失败后依次尝试 ISAPI Digest（`factoryReset?mode=full` / `factoryDefault?type=full` / `mode=basic`），最后才回退 `NET_DVR_RestoreConfig`；
+   - 同步 UI 升级：新增全选/多选、批量顺序改 IP、单设备恢复出厂、一键挂载到海康 NVR 与底部实时诊断日志区；修正激活密码提示文案（8-16 位含字母/数字等至少两类即可）。
+
+3. **Ubuntu 局域网网卡枚举与多网卡组播监听修复 (`v26.12.002`)**：
+   - 修复 Linux 网卡枚举（`SIOCGIFCONF` + `ip -4 -o addr` 回退），新增 `0.0.0.0:37020` / `0.0.0.0:3702` 组播接收监听与 `CRYPTOGRAPHY_OPENSSL_NO_LEGACY=1` 兼容。
+
+4. **NVR 一键挂载与桌面端体验优化**：
+   - 修复海康 NVR 挂载时 `"0.0.0.0"` 及禁用槽位占用判断问题，并在遇到 `err=11` 时自动在 `mode=6` / `mode=0` 间切换重试；
+   - `Sadp.dll` 修正 `_SADP_DEV_NET_PARAM` 结构体尺寸（436 字节）；
+   - 清理所有 UI 占位示例与文档中的测试网段 IP，统一为通用示例 `192.168.1.2`。
+
+### 📁 发布构件 (Artifacts)
+- **Windows**：`weviewcam_windows_v26.12.002.zip`
+- **Ubuntu**：`weviewcam_ubuntu_v26.12.002.tar.gz`
+- **Android**：`weviewcam_android_v26.12.002.apk`
+
+---
+
 ## [v0.1.6] - 2026-11-16
 
 本次更新为桌面版（Windows & Ubuntu）带来了广受工程与大容量监控用户期待的 **25 / 32 密集分屏模式**，以及**全量 Excel / CSV 表格批量导入导出与标准模板下载**系统，同时修复了海康数字通道偏移合并等重要细节。

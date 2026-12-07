@@ -353,6 +353,13 @@ class DeviceTreeWidget(QWidget):
         self.btn_import.clicked.connect(self.on_import_clicked)
         header_layout.addWidget(self.btn_import)
 
+        btn_discover = QPushButton("🔍", self)
+        btn_discover.setFixedSize(24, 24)
+        btn_discover.setToolTip("局域网设备发现 · 激活 · 改 IP · 挂载到 NVR (测试中)")
+        btn_discover.setStyleSheet("QPushButton { font-size: 13px; padding: 0; }")
+        btn_discover.clicked.connect(self._open_lan_discovery_dialog)
+        header_layout.addWidget(btn_discover)
+
         btn_refresh = QPushButton("↻", self)
         btn_refresh.setFixedSize(24, 24)
         btn_refresh.setToolTip("刷新设备列表与通道在线状态")
@@ -436,6 +443,13 @@ class DeviceTreeWidget(QWidget):
         act_now.triggered.connect(self.start_async_refresh)
 
         menu.exec_(self.btn_auto_refresh.mapToGlobal(self.btn_auto_refresh.rect().bottomLeft()))
+
+    def _open_lan_discovery_dialog(self):
+        from ui.device_discovery_dialog import DeviceDiscoveryDialog
+
+        dlg = DeviceDiscoveryDialog(self.device_manager, self)
+        dlg.devices_updated.connect(lambda: self.refresh_devices(keep_expanded=True))
+        dlg.exec_()
 
     def refresh_devices(self, expanded_device_id: Optional[str] = None, keep_expanded: bool = False):
         """Populate tree with current devices and channels (collapsed by default)."""
