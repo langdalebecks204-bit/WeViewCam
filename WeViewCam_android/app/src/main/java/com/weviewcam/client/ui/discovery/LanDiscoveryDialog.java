@@ -486,26 +486,18 @@ public class LanDiscoveryDialog extends Dialog {
 
             LinearLayout actions = new LinearLayout(parent.getContext());
             actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setPadding(0, 6, 0, 0);
+            actions.setPadding(0, 8, 0, 0);
 
-            Button btnAct = new Button(parent.getContext());
-            btnAct.setText("激活");
-            btnAct.setTextSize(11);
+            Button btnAct = createActionChip(parent.getContext(), "激活", R.color.primary_light, true);
             actions.addView(btnAct);
 
-            Button btnIp = new Button(parent.getContext());
-            btnIp.setText("改 IP");
-            btnIp.setTextSize(11);
+            Button btnIp = createActionChip(parent.getContext(), "改 IP", R.color.text_primary, true);
             actions.addView(btnIp);
 
-            Button btnReset = new Button(parent.getContext());
-            btnReset.setText("恢复出厂");
-            btnReset.setTextSize(11);
+            Button btnReset = createActionChip(parent.getContext(), "恢复出厂", R.color.status_red, true);
             actions.addView(btnReset);
 
-            Button btnAdd = new Button(parent.getContext());
-            btnAdd.setText("添加设备");
-            btnAdd.setTextSize(11);
+            Button btnAdd = createActionChip(parent.getContext(), "添加设备", R.color.primary_light, false);
             actions.addView(btnAdd);
 
             root.addView(actions);
@@ -539,6 +531,28 @@ public class LanDiscoveryDialog extends Dialog {
         @Override
         public int getItemCount() {
             return cameras.size();
+        }
+
+        private Button createActionChip(Context ctx, String text, int textColorRes, boolean addEndMargin) {
+            float d = ctx.getResources().getDisplayMetrics().density;
+            Button b = new Button(ctx);
+            b.setText(text);
+            b.setTextSize(11);
+            b.setTextColor(ContextCompat.getColor(ctx, textColorRes));
+            b.setBackgroundResource(R.drawable.bg_control_button);
+            b.setMinHeight(0);
+            b.setMinimumHeight(0);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setAllCaps(false);
+            b.setPadding((int) (10 * d), (int) (4 * d), (int) (10 * d), (int) (4 * d));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, (int) (34 * d));
+            if (addEndMargin) {
+                lp.setMarginEnd((int) (8 * d));
+            }
+            b.setLayoutParams(lp);
+            return b;
         }
 
         class VH extends RecyclerView.ViewHolder {

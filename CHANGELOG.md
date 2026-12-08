@@ -4,6 +4,23 @@
 
 ---
 
+## [Windows / Ubuntu v26.12.003 & Android v26.12.004] - 2026-12-08
+
+本次更新同步升级 **Windows / Ubuntu / Android** 三端至 Stitch Surveillance Command System 暗色指挥中心视觉体系，并修复桌面端按钮高度与通道管理列表行高对齐问题。
+
+### 🎨 UI 与交互升级 (Windows & Ubuntu & Android)
+
+1. **桌面端（Windows / Ubuntu `v26.12.003`）Stitch UI 重构与功能对齐**：
+   - 全局同步深蓝夜间色板（`#0B111E` / `#131C2E` / `#1E293B` / `#3B82F6`）、卡片布局、设备树与回放时间轴样式；
+   - 新增内嵌矢量图标系统（含无 `QtSvg` 纯 `QPainter` 兜底）、日期框日历指示图标、补齐「启用在线通道」与状态栏实时 `CPU / 内存 / GPU / 解码路数` 监控。
+2. **Android 端（`v26.12.004`）Stitch 视觉、触控热区升级与录像回放修复**：
+   - 同步 `colors.xml`、`styles.xml`、`nav_item_color.xml`、`bg_badge_online.xml`、`10dp` 设备卡片圆角与 `LanDiscoveryDialog` 紧凑操作胶囊按钮排版，提升按钮高度至 `34–42dp`、间距 `8dp` 并清除 UI 控件 Emoji；
+   - 修复录像回放时间轴拖动被父容器拦截无法点选时间的问题，并新增自定义播放时间点选择（`TimePickerDialog`）；
+   - 修复多次切换日期后海康 SDK 检索状态未重置/并发导致检索不到录像文件的问题（`HikvisionAdapter.findRecords` 同步加锁与自动重登）；
+   - 修复回放暂停/停止等按钮切换页面或切回前后台后失效的问题（统一生命周期内 `sdkExecutor` 管理）。
+
+---
+
 ## [v26.12.002] - 2026-12-06
 
 本次更新全面升级 **Windows / Ubuntu / Android** 三端的局域网摄像机发现、跨网段激活、改 IP、恢复出厂及一键挂载 NVR 工具链（并同步发布独立 Python 库 `weviewcam_discovery` 与桌面工具 `CamDiscoveryTool`）。
@@ -19,7 +36,7 @@
    - 新增 [SadpCryptoHelper.java](file:///D:/code/WeViewCam/WeViewCam-Open/WeViewCam_android/app/src/main/java/com/weviewcam/client/core/discovery/SadpCryptoHelper.java)：提供纯 Java RSA-1024 PKCS#1、AES-128-ECB、MD5-Base64、RFC 2617 HTTP Digest 认证及跳过 `.0`/`.255` 的批量顺序 IP 分配；
    - 修复 Android 未激活设备发现失败：在 `LanDeviceDiscoveryManager` 中增加绑定 `UDP 37020` 并加入 `239.255.255.250` 组播组的接收 Socket，与发送 Socket 双路接收组播/广播 `ProbeMatch`；
    - 修复 Android 恢复出厂提示成功但未重置的问题：优先调用 `HCNetSDKJNAInstance.NET_DVR_RemoteControl(userId, 3420, CompleteRestoreInfo)` 执行完全恢复出厂，失败后依次尝试 ISAPI Digest（`factoryReset?mode=full` / `factoryDefault?type=full` / `mode=basic`），最后才回退 `NET_DVR_RestoreConfig`；
-   - 同步 UI 升级：新增全选/多选、批量顺序改 IP、单设备恢复出厂、一键挂载到海康 NVR 与底部实时诊断日志区；修正激活密码提示文案（8-16 位含字母/数字等至少两类即可）。
+   - 同步 UI 升级：新增全选/多选、批量顺序改 IP、单设备恢复出厂、一键挂载到海康 NVR 与底部实时诊断日志区；修正激活密码提示文案（8-16 位含字母/数字等至少两类即可）；对齐 Stitch 暗色指挥中心视觉系统（`colors.xml`、`styles.xml`、`nav_item_color`、`10dp` 卡片与紧凑操作胶囊按钮）。
 
 3. **Ubuntu 局域网网卡枚举与多网卡组播监听修复 (`v26.12.002`)**：
    - 修复 Linux 网卡枚举（`SIOCGIFCONF` + `ip -4 -o addr` 回退），新增 `0.0.0.0:37020` / `0.0.0.0:3702` 组播接收监听与 `CRYPTOGRAPHY_OPENSSL_NO_LEGACY=1` 兼容。
@@ -28,6 +45,8 @@
    - 修复海康 NVR 挂载时 `"0.0.0.0"` 及禁用槽位占用判断问题，并在遇到 `err=11` 时自动在 `mode=6` / `mode=0` 间切换重试；
    - `Sadp.dll` 修正 `_SADP_DEV_NET_PARAM` 结构体尺寸（436 字节）；
    - 清理所有 UI 占位示例与文档中的测试网段 IP，统一为通用示例 `192.168.1.2`。
+5. **桌面端 Stitch 暗色指挥中心视觉升级（Windows & Ubuntu）**：
+   - 升级 `ui/styles.py` 全局 QSS（`#0B111E` 深石板底色、`#131C2E` 卡片面板、`#1E293B` 边框、`#3B82F6` 主强调蓝），并同步优化 `main_window.py`、`live_view_widget.py`、`video_widget.py`、`playback_widget.py`、`timeline_bar.py` 与 `device_discovery_dialog.py`。
 
 ### 📁 发布构件 (Artifacts)
 - **Windows**：`weviewcam_windows_v26.12.002.zip`

@@ -101,14 +101,14 @@
         <Button
             android:id="@+id/btn_playback_fullscreen_floating"
             android:layout_width="wrap_content"
-            android:layout_height="30dp"
+            android:layout_height="34dp"
             android:layout_marginEnd="8dp"
             android:layout_marginBottom="36dp"
             android:layout_gravity="bottom|end"
-            android:text="⛶ 全屏"
+            android:text="全屏"
             android:textSize="11sp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
             style="@style/SurveillanceButton" />
     </FrameLayout>
 
@@ -133,41 +133,67 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:singleLine="true"
+                android:ellipsize="end"
                 android:text="当前定位: 2026-10-09 00:00:00"
                 android:textColor="@color/primary_light"
-                android:textSize="12sp" />
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/btn_pick_time"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:layout_marginEnd="4dp"
+                android:text="选时间"
+                android:textSize="10sp"
+                style="@style/SurveillanceAccentButton" />
 
             <Button
                 android:id="@+id/btn_zoom_24h"
-                android:layout_width="48dp"
-                android:layout_height="28dp"
+                android:layout_width="38dp"
+                android:layout_height="30dp"
+                android:minWidth="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
                 android:text="24h"
                 android:textSize="10sp"
                 style="@style/SurveillanceButton" />
 
             <Button
                 android:id="@+id/btn_zoom_12h"
-                android:layout_width="48dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="38dp"
+                android:layout_height="30dp"
+                android:minWidth="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:layout_marginStart="3dp"
                 android:text="12h"
                 android:textSize="10sp"
                 style="@style/SurveillanceButton" />
 
             <Button
                 android:id="@+id/btn_zoom_4h"
-                android:layout_width="48dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="34dp"
+                android:layout_height="30dp"
+                android:minWidth="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:layout_marginStart="3dp"
                 android:text="4h"
                 android:textSize="10sp"
                 style="@style/SurveillanceButton" />
 
             <Button
                 android:id="@+id/btn_zoom_1h"
-                android:layout_width="48dp"
-                android:layout_height="28dp"
-                android:layout_marginStart="4dp"
+                android:layout_width="34dp"
+                android:layout_height="30dp"
+                android:minWidth="0dp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:layout_marginStart="3dp"
                 android:text="1h"
                 android:textSize="10sp"
                 style="@style/SurveillanceButton" />

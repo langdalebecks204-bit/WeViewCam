@@ -16,6 +16,7 @@ from PyQt5.QtWidgets import (
     QListWidgetItem, QFileDialog, QApplication
 )
 from PyQt5.QtGui import QIcon, QColor, QBrush, QPixmap, QPainter, QPen, QDrag
+from ui.icons import apply_icon
 
 _CHANNEL_MIME_TYPE = "application/x-weviewcam-channel"
 
@@ -76,15 +77,15 @@ def get_status_icon(color_hex: str, size: int = 14) -> QIcon:
 
 
 def icon_online() -> QIcon:
-    return get_status_icon("#2ea043", 14)       # 鲜艳绿色
+    return get_status_icon("#22C55E", 14)
 
 
 def icon_offline() -> QIcon:
-    return get_status_icon("#da3633", 14)      # 鲜艳红色
+    return get_status_icon("#EF4444", 14)
 
 
 def icon_disconnected() -> QIcon:
-    return get_status_icon("#8b949e", 14) # 灰色
+    return get_status_icon("#64748B", 14)
 
 
 class DeviceExportDialog(QDialog):
@@ -322,48 +323,54 @@ class DeviceTreeWidget(QWidget):
         header_layout.setContentsMargins(8, 6, 8, 4)
 
         title = QLabel("设备资源列表", self)
-        title.setStyleSheet("font-weight: bold; color: #a0aab8; font-size: 13px;")
+        title.setStyleSheet("font-weight: 600; color: #94A3B8; font-size: 12px;")
         header_layout.addWidget(title)
         header_layout.addStretch()
 
-        btn_add = QPushButton("＋", self)
-        btn_add.setFixedSize(24, 24)
+        btn_add = QPushButton("", self)
+        apply_icon(btn_add, "plus", "#60A5FA", 15)
+        btn_add.setProperty("class", "iconBtn")
+        btn_add.setFixedSize(26, 26)
         btn_add.setToolTip("添加新设备")
-        btn_add.setStyleSheet("QPushButton { font-weight: bold; font-size: 14px; padding: 0; }")
         btn_add.clicked.connect(self.add_device_requested.emit)
         header_layout.addWidget(btn_add)
 
-        self.btn_auto_refresh = QPushButton("⏱️", self)
-        self.btn_auto_refresh.setFixedSize(24, 24)
-        self.btn_auto_refresh.setStyleSheet("QPushButton { font-size: 13px; padding: 0; }")
+        self.btn_auto_refresh = QPushButton("", self)
+        apply_icon(self.btn_auto_refresh, "clock", "#E2E8F0", 15)
+        self.btn_auto_refresh.setProperty("class", "iconBtn")
+        self.btn_auto_refresh.setFixedSize(26, 26)
         self.btn_auto_refresh.clicked.connect(self._show_auto_refresh_menu)
         header_layout.addWidget(self.btn_auto_refresh)
 
-        self.btn_export = QPushButton("📤", self)
-        self.btn_export.setFixedSize(24, 24)
+        self.btn_export = QPushButton("", self)
+        apply_icon(self.btn_export, "upload", "#E2E8F0", 15)
+        self.btn_export.setProperty("class", "iconBtn")
+        self.btn_export.setFixedSize(26, 26)
         self.btn_export.setToolTip("备份并导出设备配置到文件")
-        self.btn_export.setStyleSheet("QPushButton { font-size: 13px; padding: 0; }")
         self.btn_export.clicked.connect(self.on_export_clicked)
         header_layout.addWidget(self.btn_export)
 
-        self.btn_import = QPushButton("📥", self)
-        self.btn_import.setFixedSize(24, 24)
+        self.btn_import = QPushButton("", self)
+        apply_icon(self.btn_import, "download", "#E2E8F0", 15)
+        self.btn_import.setProperty("class", "iconBtn")
+        self.btn_import.setFixedSize(26, 26)
         self.btn_import.setToolTip("从文件导入设备配置备份")
-        self.btn_import.setStyleSheet("QPushButton { font-size: 13px; padding: 0; }")
         self.btn_import.clicked.connect(self.on_import_clicked)
         header_layout.addWidget(self.btn_import)
 
-        btn_discover = QPushButton("🔍", self)
-        btn_discover.setFixedSize(24, 24)
-        btn_discover.setToolTip("局域网设备发现 · 激活 · 改 IP · 挂载到 NVR (测试中)")
-        btn_discover.setStyleSheet("QPushButton { font-size: 13px; padding: 0; }")
-        btn_discover.clicked.connect(self._open_lan_discovery_dialog)
+        btn_discover = QPushButton("", self)
+        apply_icon(btn_discover, "search", "#60A5FA", 15)
+        btn_discover.setProperty("class", "iconBtn")
+        btn_discover.setFixedSize(26, 26)
+        btn_discover.setToolTip("局域网设备发现 · 激活 · 改 IP · 挂载到 NVR")
+        btn_discover.clicked.connect(self._open_discovery_dialog)
         header_layout.addWidget(btn_discover)
 
-        btn_refresh = QPushButton("↻", self)
-        btn_refresh.setFixedSize(24, 24)
+        btn_refresh = QPushButton("", self)
+        apply_icon(btn_refresh, "refresh", "#E2E8F0", 15)
+        btn_refresh.setProperty("class", "iconBtn")
+        btn_refresh.setFixedSize(26, 26)
         btn_refresh.setToolTip("刷新设备列表与通道在线状态")
-        btn_refresh.setStyleSheet("QPushButton { font-size: 14px; padding: 0; }")
         btn_refresh.clicked.connect(self.start_async_refresh)
         header_layout.addWidget(btn_refresh)
 
@@ -413,18 +420,17 @@ class DeviceTreeWidget(QWidget):
     def start_async_refresh(self):
         if self._refresh_worker and self._refresh_worker.isRunning():
             return
-        self.btn_auto_refresh.setText("⏳")
+        apply_icon(self.btn_auto_refresh, "refresh", "#60A5FA", 14)
         self._refresh_worker = RefreshWorker(self.device_manager)
         self._refresh_worker.finished_signal.connect(self._on_async_refresh_finished)
         self._refresh_worker.start()
 
     def _on_async_refresh_finished(self, results):
-        self.btn_auto_refresh.setText("⏱️")
+        apply_icon(self.btn_auto_refresh, "clock", "#94A3B8", 14)
         self.refresh_devices(keep_expanded=True)
 
     def _show_auto_refresh_menu(self):
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #21262d; border: 1px solid #30363d; color: #c9d1d9; }")
 
         intervals = [
             (0, "🔴 禁用 (仅手动刷新)"),
@@ -599,26 +605,28 @@ class DeviceTreeWidget(QWidget):
                 act_conn = menu.addAction("⚡ 连接设备")
                 act_conn.triggered.connect(lambda: self._toggle_connect(device_id, True))
 
+            from ui.icons import svg_icon
             menu.addSeparator()
-            act_channels = menu.addAction("📑 通道管理")
+            act_channels = menu.addAction(svg_icon("monitor", "#CBD5E1", 14), "通道管理")
             act_channels.triggered.connect(lambda: self._open_channel_management(device_id))
 
-            act_export_dev = menu.addAction("📤 备份导出此设备")
+            act_export_dev = menu.addAction(svg_icon("upload", "#CBD5E1", 14), "备份导出此设备")
             act_export_dev.triggered.connect(lambda: self.on_export_clicked(device_id=device_id))
 
             menu.addSeparator()
-            act_refresh = menu.addAction("🔄 刷新通道状态")
+            act_refresh = menu.addAction(svg_icon("refresh", "#CBD5E1", 14), "刷新通道状态")
             act_refresh.triggered.connect(lambda: self._refresh_device_channels(device_id))
 
             menu.addSeparator()
-            act_edit = menu.addAction("✏️ 编辑设备")
+            act_edit = menu.addAction(svg_icon("edit", "#CBD5E1", 14), "编辑设备")
             act_edit.triggered.connect(lambda: self.edit_device_requested.emit(device_id))
 
-            act_del = menu.addAction("🗑️ 删除设备")
+            act_del = menu.addAction(svg_icon("trash", "#F87171", 14), "删除设备")
             act_del.triggered.connect(lambda: self._confirm_delete(device_id))
 
         elif item_type == "channel":
-            act_play = menu.addAction("▶️ 在当前选定窗口播放")
+            from ui.icons import svg_icon
+            act_play = menu.addAction(svg_icon("play", "#22C55E", 14), "在当前选定窗口播放")
             act_play.triggered.connect(lambda: self.channel_double_clicked.emit(
                 data["device_id"],
                 data["channel_no"],
@@ -626,14 +634,14 @@ class DeviceTreeWidget(QWidget):
             ))
 
             menu.addSeparator()
-            act_rename = menu.addAction("✏️ 重命名此通道")
+            act_rename = menu.addAction(svg_icon("edit", "#CBD5E1", 14), "重命名此通道")
             act_rename.triggered.connect(lambda: self._rename_channel_prompt(
                 data["device_id"],
                 data["channel_no"],
                 data["channel_name"]
             ))
 
-            act_disable = menu.addAction("👁️ 停用此通道")
+            act_disable = menu.addAction(svg_icon("x", "#F59E0B", 14), "停用此通道")
             act_disable.triggered.connect(lambda: self._disable_channel(
                 data["device_id"],
                 data["channel_no"],
@@ -641,7 +649,7 @@ class DeviceTreeWidget(QWidget):
             ))
 
             menu.addSeparator()
-            act_manage = menu.addAction("📑 打开通道管理")
+            act_manage = menu.addAction(svg_icon("monitor", "#CBD5E1", 14), "打开通道管理")
             act_manage.triggered.connect(lambda: self._open_channel_management(data["device_id"]))
 
         menu.exec_(self.tree.mapToGlobal(pos))
@@ -651,6 +659,9 @@ class DeviceTreeWidget(QWidget):
         dlg = ChannelManagementDialog(self.device_manager, device_id, self)
         dlg.exec_()
         self.refresh_devices()
+
+    def _open_discovery_dialog(self):
+        self._open_lan_discovery_dialog()
 
     def _rename_channel_prompt(self, device_id: str, channel_no: int, current_name: str):
         from PyQt5.QtWidgets import QInputDialog

@@ -80,11 +80,15 @@ class DeviceDiscoveryDialog(QDialog):
         self.combo_nic.setMinimumWidth(190)
         top.addWidget(self.combo_nic)
 
-        btn_nic_refresh = QPushButton("🔄 刷新网卡")
+        from ui.icons import apply_icon
+        btn_nic_refresh = QPushButton(" 刷新网卡")
+        apply_icon(btn_nic_refresh, "refresh", "#CBD5E1", 14)
         btn_nic_refresh.clicked.connect(self._refresh_nics)
         top.addWidget(btn_nic_refresh)
 
-        self.btn_scan = QPushButton("🔍 一键扫描 (SADP / 大华 / ONVIF)")
+        self.btn_scan = QPushButton(" 一键扫描 (SADP / 大华 / ONVIF)")
+        apply_icon(self.btn_scan, "search", "#FFFFFF", 14)
+        self.btn_scan.setProperty("class", "primaryBtn")
         self.btn_scan.clicked.connect(self._start_scan)
         top.addWidget(self.btn_scan)
 
@@ -100,17 +104,18 @@ class DeviceDiscoveryDialog(QDialog):
         btn_sel_none.clicked.connect(lambda: self._set_all_checked(False))
         top.addWidget(btn_sel_none)
 
-        btn_export = QPushButton("💾 导出")
+        btn_export = QPushButton(" 导出")
+        apply_icon(btn_export, "save", "#CBD5E1", 14)
         btn_export.clicked.connect(self._export_devices)
         top.addWidget(btn_export)
         layout.addLayout(top)
 
         self.lbl_status = QLabel("提示：有线直连相机时建议在【绑定网卡】选择对应网口，可避免虚拟网卡/Wi-Fi 抢占组播。")
-        self.lbl_status.setStyleSheet("color: #8b949e; font-size: 12px;")
+        self.lbl_status.setStyleSheet("color: #94A3B8; font-size: 12px;")
         layout.addWidget(self.lbl_status)
 
         note = QLabel("备注：本功能（局域网扫描、激活、改 IP、恢复出厂与挂载 NVR）目前仍在测试中，不保证所有品牌/型号或复杂网络环境均可用，如遇问题请反馈作者。")
-        note.setStyleSheet("color: #d29922; font-size: 12px; font-weight: bold;")
+        note.setStyleSheet("color: #F59E0B; font-size: 12px; font-weight: 600;")
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -160,11 +165,13 @@ class DeviceDiscoveryDialog(QDialog):
         act_layout.addLayout(act_form)
 
         btn_row = QHBoxLayout()
-        self.btn_activate = QPushButton("⚡ 激活选中设备")
+        self.btn_activate = QPushButton(" 激活选中设备")
+        apply_icon(self.btn_activate, "zap", "#F59E0B", 14)
         self.btn_activate.clicked.connect(self._batch_activate)
         btn_row.addWidget(self.btn_activate)
 
-        self.btn_modify_ip = QPushButton("🌐 批量改 IP (自动顺延)")
+        self.btn_modify_ip = QPushButton(" 批量改 IP (自动顺延)")
+        apply_icon(self.btn_modify_ip, "globe", "#60A5FA", 14)
         self.btn_modify_ip.setToolTip("按表格勾选顺序，从起始 IP 自动递增（如 .101、.102、.103...）逐台修改")
         self.btn_modify_ip.clicked.connect(self._batch_modify_ip)
         btn_row.addWidget(self.btn_modify_ip)
@@ -214,11 +221,13 @@ class DeviceDiscoveryDialog(QDialog):
         nvr_layout.addLayout(nvr_form)
 
         nvr_btn_row = QHBoxLayout()
-        self.btn_mount_nvr = QPushButton("📺 一键挂载到 NVR")
+        self.btn_mount_nvr = QPushButton(" 一键挂载到 NVR")
+        apply_icon(self.btn_mount_nvr, "monitor", "#22C55E", 14)
         self.btn_mount_nvr.clicked.connect(self._mount_to_nvr)
         nvr_btn_row.addWidget(self.btn_mount_nvr)
 
-        self.btn_add_client = QPushButton("➕ 添加到客户端")
+        self.btn_add_client = QPushButton(" 添加到客户端")
+        apply_icon(self.btn_add_client, "plus", "#60A5FA", 14)
         self.btn_add_client.clicked.connect(self._add_to_client)
         nvr_btn_row.addWidget(self.btn_add_client)
         nvr_layout.addLayout(nvr_btn_row)
@@ -326,27 +335,30 @@ class DeviceDiscoveryDialog(QDialog):
 
             op_widget = QWidget()
             op_layout = QHBoxLayout(op_widget)
-            op_layout.setContentsMargins(4, 4, 4, 4)
+            op_layout.setContentsMargins(4, 2, 4, 2)
             op_layout.setSpacing(4)
             op_layout.setAlignment(Qt.AlignVCenter)
-            btn_style = "padding: 2px 8px; min-height: 20px;"
+            btn_style = "padding: 1px 6px; font-size: 12px;"
             btn_act = QPushButton("激活")
-            btn_act.setFixedHeight(26)
+            btn_act.setFixedHeight(24)
+            btn_act.setMinimumWidth(42)
             btn_act.setStyleSheet(btn_style)
             btn_act.setEnabled(not dev.activated)
             btn_act.clicked.connect(lambda _=False, c=dev: self._activate_single(c))
             btn_ip = QPushButton("改IP")
-            btn_ip.setFixedHeight(26)
+            btn_ip.setFixedHeight(24)
+            btn_ip.setMinimumWidth(42)
             btn_ip.setStyleSheet(btn_style)
             btn_ip.clicked.connect(lambda _=False, c=dev: self._modify_single_ip(c))
             btn_rst = QPushButton("恢复出厂")
-            btn_rst.setFixedHeight(26)
+            btn_rst.setFixedHeight(24)
+            btn_rst.setMinimumWidth(64)
             btn_rst.setStyleSheet(btn_style)
             btn_rst.clicked.connect(lambda _=False, c=dev: self._factory_reset_single(c))
             op_layout.addWidget(btn_act)
             op_layout.addWidget(btn_ip)
             op_layout.addWidget(btn_rst)
-            self.table.setRowHeight(row_idx, 38)
+            self.table.setRowHeight(row_idx, 34)
             self.table.setCellWidget(row_idx, 8, op_widget)
 
     def _on_row_double_clicked(self, row: int, _col: int):

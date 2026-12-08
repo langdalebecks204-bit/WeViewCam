@@ -46,13 +46,13 @@ class TimelineBar(QWidget):
         # Mouse interaction state
         self._is_dragging = False
 
-        # Colors
-        self.bg_color = QColor("#161b22")
-        self.ruler_bg = QColor("#21262d")
-        self.tick_color = QColor("#8b949e")
-        self.text_color = QColor("#c9d1d9")
-        self.record_color = QColor(46, 160, 67, 210)  # Green with alpha
-        self.needle_color = QColor("#ff4d4f")
+        # Stitch Surveillance Command Colors
+        self.bg_color = QColor("#0B111E")
+        self.ruler_bg = QColor("#131C2E")
+        self.tick_color = QColor("#64748B")
+        self.text_color = QColor("#CBD5E1")
+        self.record_color = QColor(59, 130, 246, 215)  # Electric Blue with alpha
+        self.needle_color = QColor("#F8FAFC")
 
     def set_date(self, target_date: date):
         """Switch timeline day and reset zoom to full 24 hours."""

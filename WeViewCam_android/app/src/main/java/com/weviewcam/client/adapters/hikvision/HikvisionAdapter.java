@@ -56,6 +56,10 @@ public class HikvisionAdapter extends BaseDeviceAdapter {
         initSdkOnce();
     }
 
+    public int getUserId() {
+        return userId;
+    }
+
     private static synchronized void initSdkOnce() {
         if (!isSdkInitialized) {
             try {
@@ -424,7 +428,7 @@ public class HikvisionAdapter extends BaseDeviceAdapter {
     }
 
     @Override
-    public List<RecordSegment> findRecords(int channelNo, Date startTime, Date endTime) {
+    public synchronized List<RecordSegment> findRecords(int channelNo, Date startTime, Date endTime) {
         List<RecordSegment> segments = new ArrayList<>();
         if (!isLoggedIn || userId < 0) {
             if (!login()) return segments;
@@ -446,6 +450,9 @@ public class HikvisionAdapter extends BaseDeviceAdapter {
             if (findHandle < 0) {
                 int err = HCNetSDK.getInstance().NET_DVR_GetLastError();
                 AppLogger.w(MODULE, "NET_DVR_FindFile_V30 (0xFF) 失败, 错误码=" + err + ", 尝试 dwFileType=0");
+                if (err == 5 || err == 7 || err == 17 || err == 47) {
+                    login();
+                }
                 fileCond.dwFileType = 0; // Fallback to 0 (全部录像)
                 findHandle = HCNetSDK.getInstance().NET_DVR_FindFile_V30(userId, fileCond);
             }

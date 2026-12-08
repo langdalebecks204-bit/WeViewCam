@@ -387,5 +387,37 @@ def test_selective_device_export():
             os.remove(bak_path)
 
 
+def test_channel_management_enable_online_only(tmp_path):
+    from PyQt5.QtWidgets import QApplication
+    import sys
+    from ui.channel_management_dialog import ChannelManagementDialog
+
+    app = QApplication.instance() or QApplication(sys.argv)
+    dm = DeviceManager(config_path=str(tmp_path / "devices.json"))
+    dev = DeviceInfo(
+        device_id="dev-1",
+        name="Test NVR",
+        ip="192.168.1.50",
+        port=8000,
+        username="admin",
+        password="123",
+        protocol=ProtocolType.HIKVISION,
+        channels=[
+            ChannelInfo(channel_no=1, name="CH1", is_online=True, is_enabled=False, device_id="dev-1"),
+            ChannelInfo(channel_no=2, name="CH2", is_online=False, is_enabled=False, device_id="dev-1"),
+            ChannelInfo(channel_no=3, name="CH3", is_online=True, is_enabled=False, device_id="dev-1", extra={"unattached": True}),
+        ],
+    )
+    dm._devices["dev-1"] = dev
+
+    dlg = ChannelManagementDialog(dm, "dev-1")
+    assert hasattr(dlg, "btn_enable_online")
+    dlg.btn_enable_online.click()
+
+    states = {ch.channel_no: ch.is_enabled for ch in dm.get_device("dev-1").channels}
+    assert states == {1: True, 2: False, 3: False}
+    dlg.close()
+
+
 
 

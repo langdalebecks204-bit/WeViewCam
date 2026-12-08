@@ -12,7 +12,7 @@ import shutil
 import zipfile
 import subprocess
 
-VERSION = "26.12.002"
+VERSION = "26.12.003"
 
 def main():
     base_dir = os.path.dirname(os.path.abspath(__file__))

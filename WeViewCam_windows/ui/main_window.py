@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import (
 from core import __version__
 from core.device_manager import DeviceManager
 from core.player_controller import PlayerController
+from core.system_monitor import SystemMonitor, format_metrics_text
 from ui.device_tree_widget import DeviceTreeWidget
 from ui.device_dialog import DeviceDialog
 from ui.live_view_widget import LiveViewWidget
@@ -60,6 +61,7 @@ class MainWindow(QMainWindow):
         # Core controllers (defer device loading until after main window is visible)
         self.device_manager = DeviceManager(auto_load=False)
         self.player_controller = PlayerController(self.device_manager)
+        self.system_monitor = SystemMonitor(interval_sec=2.0)
         self.device_manager.register_before_disconnect_callback(self._on_before_device_disconnect)
 
         self._pre_fullscreen_maximized = False
@@ -102,14 +104,17 @@ class MainWindow(QMainWindow):
         top_layout.addSpacing(24)
 
         # Nav Switcher Buttons
-        self.btn_nav_live = QPushButton("📹 实时监控", top_bar)
+        from ui.icons import apply_icon
+        self.btn_nav_live = QPushButton(" 实时监控", top_bar)
+        apply_icon(self.btn_nav_live, "video", "#60A5FA", 15)
         self.btn_nav_live.setProperty("class", "navBtn")
         self.btn_nav_live.setCheckable(True)
         self.btn_nav_live.setChecked(True)
         self.btn_nav_live.clicked.connect(lambda: self.switch_view(0))
         top_layout.addWidget(self.btn_nav_live)
 
-        self.btn_nav_playback = QPushButton("⏪ 录像回放", top_bar)
+        self.btn_nav_playback = QPushButton(" 录像回放", top_bar)
+        apply_icon(self.btn_nav_playback, "history", "#94A3B8", 15)
         self.btn_nav_playback.setProperty("class", "navBtn")
         self.btn_nav_playback.setCheckable(True)
         self.btn_nav_playback.clicked.connect(lambda: self.switch_view(1))
@@ -119,7 +124,7 @@ class MainWindow(QMainWindow):
 
         # Clock
         self.lbl_clock = QLabel("", top_bar)
-        self.lbl_clock.setStyleSheet("color: #8b949e; font-size: 13px; font-family: monospace;")
+        self.lbl_clock.setStyleSheet("color: #94A3B8; font-size: 12px; font-family: 'JetBrains Mono', 'Consolas', monospace;")
         top_layout.addWidget(self.lbl_clock)
 
         root_layout.addWidget(top_bar)
@@ -169,6 +174,12 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage("就绪 | 支持海康威视、大华、ONVIF 多厂商监控对接")
 
+        self.lbl_sys_perf = QLabel("CPU -- | 内存 -- | GPU -- | 0 路解码", self.status_bar)
+        self.lbl_sys_perf.setStyleSheet(
+            "color: #94A3B8; font-size: 12px; font-family: 'JetBrains Mono', 'Consolas', monospace; padding: 0 8px;"
+        )
+        self.status_bar.addPermanentWidget(self.lbl_sys_perf)
+
     def _init_clock_timer(self):
         self.clock_timer = QTimer(self)
         self.clock_timer.setInterval(1000)
@@ -184,6 +195,10 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(400, self.device_tree.start_async_refresh)
         except Exception as e:
             logger.error(f"延迟加载设备列表失败: {e}")
+        try:
+            self.system_monitor.start()
+        except Exception as e:
+            logger.debug(f"启动系统性能监控异常: {e}")
         QTimer.singleShot(100, self._ensure_playback_view)
 
     def _ensure_playback_view(self):
@@ -200,6 +215,15 @@ class MainWindow(QMainWindow):
     def _update_clock(self):
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.lbl_clock.setText(now_str)
+        if hasattr(self, "lbl_sys_perf") and hasattr(self, "system_monitor"):
+            metrics = self.system_monitor.get_latest_metrics()
+            active = self.player_controller.get_active_stream_count()
+            self.lbl_sys_perf.setText(format_metrics_text(metrics, active))
+            high_load = metrics.cpu_percent >= 85.0 or (metrics.gpu_decode_percent or 0.0) >= 90.0
+            color = "#F59E0B" if high_load else "#94A3B8"
+            self.lbl_sys_perf.setStyleSheet(
+                f"color: {color}; font-size: 12px; font-family: 'JetBrains Mono', 'Consolas', monospace; padding: 0 8px;"
+            )
 
     def switch_view(self, index: int):
         """Switch between Live View (0) and Playback View (1)."""
@@ -390,6 +414,10 @@ class MainWindow(QMainWindow):
             self._exit_fs_btn.hide()
             self._exit_fs_btn.close()
         logger.info("应用程序正在退出，清理流资源...")
+        try:
+            self.system_monitor.stop()
+        except Exception:
+            pass
         self.player_controller.stop_all()
         try:
             from adapters.hikvision.driver import HCNetSDKLibrary

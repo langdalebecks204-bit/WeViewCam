@@ -172,9 +172,9 @@ public class DeviceManagementFragment extends Fragment {
         if (btnAutoRefresh == null || deviceManager == null) return;
         int sec = deviceManager.getRefreshIntervalSec();
         if (sec <= 0) {
-            btnAutoRefresh.setText("⏱️ 定时: 关");
+            btnAutoRefresh.setText("定时: 关");
         } else {
-            btnAutoRefresh.setText("⏱️ 定时: " + sec + "s");
+            btnAutoRefresh.setText("定时: " + sec + "s");
         }
     }
 
@@ -187,7 +187,7 @@ public class DeviceManagementFragment extends Fragment {
                 (currentSec == 60 ? "● " : "○ ") + "每 60 秒自动刷新 (默认)",
                 (currentSec == 120 ? "● " : "○ ") + "每 2 分钟自动刷新",
                 (currentSec == 300 ? "● " : "○ ") + "每 5 分钟自动刷新",
-                "🔄 立即刷新所有设备通道状态"
+                "立即刷新所有设备通道状态"
         };
 
         new AlertDialog.Builder(requireContext())

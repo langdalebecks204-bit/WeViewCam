@@ -113,7 +113,9 @@ class DeviceDialog(QDialog):
         # Action Buttons
         btn_layout = QHBoxLayout()
 
-        self.btn_test = QPushButton("🔍 测试连接", self)
+        from ui.icons import apply_icon
+        self.btn_test = QPushButton(" 测试连接", self)
+        apply_icon(self.btn_test, "search", "#60A5FA", 14)
         self.btn_test.clicked.connect(self._test_connection)
         btn_layout.addWidget(self.btn_test)
 

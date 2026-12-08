@@ -49,6 +49,10 @@ class PlayerController:
             self._slots[slot_id] = SlotState(slot_id=slot_id)
         return self._slots[slot_id]
 
+    def get_active_stream_count(self) -> int:
+        """Return count of slots currently playing live or playback streams."""
+        return sum(1 for s in self._slots.values() if s.is_live or s.is_playback)
+
     def set_slot_window(self, slot_id: int, win_id: int):
         slot = self.get_slot_state(slot_id)
         slot.win_id = win_id

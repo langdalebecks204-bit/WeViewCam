@@ -11,8 +11,8 @@ android {
         applicationId "com.weviewcam.client"
         minSdk 21
         targetSdk 34
-        versionCode 2612002
-        versionName "26.12.002"
+        versionCode 2612004
+        versionName "26.12.004"
 
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'

@@ -988,7 +988,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             btnFullscreenExit.setVisibility(isFullScreen ? View.VISIBLE : View.GONE);
         }
         if (btnFullscreenFloating != null) {
-            btnFullscreenFloating.setText(isFullScreen ? "退出全屏" : "⛶ 全屏");
+            btnFullscreenFloating.setText(isFullScreen ? "退出全屏" : "全屏");
         }
         if (btnFullscreen != null) {
             btnFullscreen.setText(isFullScreen ? "退出全屏" : "全屏");

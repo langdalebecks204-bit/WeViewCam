@@ -18,6 +18,7 @@ from PyQt5.QtWidgets import (
     QFileDialog, QMessageBox, QSplitter, QFrame
 )
 from ui.video_widget import VideoWidget
+from ui.icons import apply_icon
 from core.player_controller import PlayerController
 from core.base_adapter import PTZCommand
 
@@ -55,73 +56,114 @@ class LiveViewWidget(QWidget):
         # 1. Top Control Bar
         top_bar = QFrame(self)
         self.top_bar = top_bar
-        top_bar.setStyleSheet("background-color: #1f232c; border-radius: 4px; padding: 2px;")
+        top_bar.setFixedHeight(40)
+        top_bar.setStyleSheet(
+            "QFrame { background-color: #131C2E; border: 1px solid #1E293B; border-radius: 8px; } "
+            "QPushButton { background-color: #0B111E; color: #94A3B8; border: 1px solid #1E293B; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 600; } "
+            "QPushButton:hover { color: #F8FAFC; border-color: #3B82F6; } "
+            "QPushButton:checked { background-color: #3B82F6; color: #FFFFFF; border: 1px solid #3B82F6; } "
+            "QComboBox { height: 28px; padding: 0 8px; font-size: 12px; }"
+        )
         top_layout = QHBoxLayout(top_bar)
-        top_layout.setContentsMargins(6, 4, 6, 4)
-        top_layout.setSpacing(8)
+        top_layout.setContentsMargins(8, 5, 8, 5)
+        top_layout.setSpacing(6)
 
-        # Split screen buttons
-        lbl_split = QLabel("分屏模式:", top_bar)
-        lbl_split.setStyleSheet("color: #a0aab8; font-weight: 500;")
+        def _make_sep() -> QFrame:
+            sep = QFrame(top_bar)
+            sep.setFrameShape(QFrame.VLine)
+            sep.setFixedSize(1, 20)
+            sep.setStyleSheet("background-color: #30363d;")
+            return sep
+
+        # Split screen buttons (uniform segmented group)
+        lbl_split = QLabel("分屏:", top_bar)
+        lbl_split.setStyleSheet("color: #a0aab8; font-weight: 500; font-size: 12px;")
         top_layout.addWidget(lbl_split)
 
-        self.btn_1_split = QPushButton("1 画面", top_bar)
-        self.btn_1_split.clicked.connect(lambda: self.switch_layout(1))
-        top_layout.addWidget(self.btn_1_split)
+        split_group = QHBoxLayout()
+        split_group.setContentsMargins(0, 0, 0, 0)
+        split_group.setSpacing(4)
 
-        self.btn_4_split = QPushButton("4 画面", top_bar)
-        self.btn_4_split.clicked.connect(lambda: self.switch_layout(4))
-        top_layout.addWidget(self.btn_4_split)
+        self._split_buttons = {}
+        for cnt, attr_name in [
+            (1, "btn_1_split"),
+            (4, "btn_4_split"),
+            (9, "btn_9_split"),
+            (16, "btn_16_split"),
+            (25, "btn_25_split"),
+            (32, "btn_32_split"),
+        ]:
+            btn = QPushButton(str(cnt), top_bar)
+            btn.setToolTip(f"{cnt}画面分屏")
+            btn.setCheckable(True)
+            btn.setFixedSize(34, 26)
+            btn.setStyleSheet("padding: 0; font-family: 'JetBrains Mono', 'Consolas', monospace;")
+            btn.clicked.connect(lambda _chk=False, c=cnt: self.switch_layout(c))
+            setattr(self, attr_name, btn)
+            self._split_buttons[cnt] = btn
+            split_group.addWidget(btn)
+        top_layout.addLayout(split_group)
 
-        self.btn_9_split = QPushButton("9 画面", top_bar)
-        self.btn_9_split.clicked.connect(lambda: self.switch_layout(9))
-        top_layout.addWidget(self.btn_9_split)
+        top_layout.addWidget(_make_sep())
 
-        self.btn_16_split = QPushButton("16 画面", top_bar)
-        self.btn_16_split.clicked.connect(lambda: self.switch_layout(16))
-        top_layout.addWidget(self.btn_16_split)
-
-        self.btn_25_split = QPushButton("25 画面", top_bar)
-        self.btn_25_split.clicked.connect(lambda: self.switch_layout(25))
-        top_layout.addWidget(self.btn_25_split)
-
-        self.btn_32_split = QPushButton("32 画面", top_bar)
-        self.btn_32_split.clicked.connect(lambda: self.switch_layout(32))
-        top_layout.addWidget(self.btn_32_split)
-
-        top_layout.addSpacing(16)
-
-        # Stream type selector
+        # Stream & GPU decode selectors
         lbl_stream = QLabel("码流:", top_bar)
-        lbl_stream.setStyleSheet("color: #a0aab8;")
+        lbl_stream.setStyleSheet("color: #a0aab8; font-size: 12px;")
         top_layout.addWidget(lbl_stream)
 
         self.combo_stream = QComboBox(top_bar)
-        self.combo_stream.addItem("主码流 (高清)", 0)
-        self.combo_stream.addItem("子码流 (流畅)", 1)
+        self.combo_stream.setFixedSize(98, 28)
+        self.combo_stream.addItem("主码流(高清)", 0)
+        self.combo_stream.addItem("子码流(流畅)", 1)
         self.combo_stream.currentIndexChanged.connect(self._on_stream_type_changed)
         top_layout.addWidget(self.combo_stream)
 
-        top_layout.addStretch()
+        lbl_hw = QLabel("解码:", top_bar)
+        lbl_hw.setStyleSheet("color: #a0aab8; font-size: 12px;")
+        top_layout.addWidget(lbl_hw)
 
-        # Action shortcuts
-        self.btn_snap = QPushButton("📸 截图", top_bar)
+        self.combo_hw_decode = QComboBox(top_bar)
+        self.combo_hw_decode.setFixedSize(102, 28)
+        self.combo_hw_decode.addItem("GPU 自动", "auto")
+        self.combo_hw_decode.addItem("D3D11VA", "d3d11va")
+        self.combo_hw_decode.addItem("DXVA2", "dxva2")
+        self.combo_hw_decode.addItem("CPU 软解", "none")
+        self.combo_hw_decode.setToolTip("选择 RTSP/ONVIF 优先使用的 GPU 硬件解码后端")
+        self.combo_hw_decode.currentIndexChanged.connect(self._on_hw_decode_changed)
+        top_layout.addWidget(self.combo_hw_decode)
+
+        top_layout.addStretch()
+        top_layout.addWidget(_make_sep())
+
+        # Action shortcuts (uniform height & crisp vector icons)
+        self.btn_snap = QPushButton(" 截图", top_bar)
+        apply_icon(self.btn_snap, "camera", "#CBD5E1", 14)
+        self.btn_snap.setFixedHeight(28)
         self.btn_snap.clicked.connect(self._on_snapshot_clicked)
         top_layout.addWidget(self.btn_snap)
 
-        self.btn_record = QPushButton("⏺ 本地录像", top_bar)
+        self.btn_record = QPushButton(" 录像", top_bar)
+        apply_icon(self.btn_record, "disc", "#F87171", 14)
+        self.btn_record.setFixedHeight(28)
         self.btn_record.clicked.connect(self._on_record_clicked)
         top_layout.addWidget(self.btn_record)
 
-        self.btn_stop_all = QPushButton("⏹ 全部停止", top_bar)
+        self.btn_stop_all = QPushButton(" 全部停止", top_bar)
+        apply_icon(self.btn_stop_all, "square", "#F87171", 13)
+        self.btn_stop_all.setProperty("class", "dangerBtn")
+        self.btn_stop_all.setFixedHeight(28)
         self.btn_stop_all.clicked.connect(self.stop_all_slots)
         top_layout.addWidget(self.btn_stop_all)
 
-        self.btn_fullscreen = QPushButton("⛶ 全屏显示", top_bar)
+        self.btn_fullscreen = QPushButton(" 全屏", top_bar)
+        apply_icon(self.btn_fullscreen, "maximize", "#CBD5E1", 14)
+        self.btn_fullscreen.setFixedHeight(28)
         self.btn_fullscreen.clicked.connect(self.toggle_fullscreen)
         top_layout.addWidget(self.btn_fullscreen)
 
-        self.btn_ptz_toggle = QPushButton("🎮 云台面板", top_bar)
+        self.btn_ptz_toggle = QPushButton(" 云台", top_bar)
+        apply_icon(self.btn_ptz_toggle, "crosshair", "#60A5FA", 14)
+        self.btn_ptz_toggle.setFixedHeight(28)
         self.btn_ptz_toggle.setCheckable(True)
         self.btn_ptz_toggle.setChecked(False)
         self.btn_ptz_toggle.toggled.connect(self._toggle_ptz_panel)
@@ -158,16 +200,16 @@ class LiveViewWidget(QWidget):
 
     def _create_ptz_panel(self, parent) -> QWidget:
         panel = QWidget(parent)
-        panel.setMaximumWidth(220)
-        panel.setMinimumWidth(180)
-        panel.setStyleSheet("background-color: #1e222a; border-left: 1px solid #2d3340;")
+        panel.setMaximumWidth(280)
+        panel.setMinimumWidth(210)
+        panel.setStyleSheet("background-color: #131C2E; border-left: 1px solid #1E293B;")
         p_layout = QVBoxLayout(panel)
-        p_layout.setContentsMargins(10, 10, 10, 10)
+        p_layout.setContentsMargins(12, 12, 12, 12)
         p_layout.setSpacing(12)
 
         # Title
         title = QLabel("云台方位控制 (PTZ)", panel)
-        title.setStyleSheet("color: #3894ff; font-weight: bold; font-size: 13px;")
+        title.setStyleSheet("color: #60A5FA; font-weight: 700; font-size: 13px;")
         p_layout.addWidget(title)
 
         # Direction Pad Grid
@@ -300,6 +342,9 @@ class LiveViewWidget(QWidget):
     def switch_layout(self, count: int):
         """Switch grid layout: 1, 4, 9, 16, 25, or 32 screens."""
         self.current_layout_count = count
+        if hasattr(self, "_split_buttons"):
+            for c, b in self._split_buttons.items():
+                b.setChecked(c == count)
         self._ensure_slots(count)
         self.is_single_maximized = False
 
@@ -309,13 +354,20 @@ class LiveViewWidget(QWidget):
                 self.btn_ptz_toggle.setChecked(False)
                 self.ptz_panel.setVisible(False)
 
-        # For > 16 screens (25 or 32 split), automatically switch default stream selector to sub-stream (fluent)
-        if count > 16 and hasattr(self, "combo_stream"):
+        # For >= 9 screens (9, 16, 25, or 32 split), automatically switch default stream selector to sub-stream (fluent)
+        # and downgrade any already-playing main-stream slots to sub-stream to avoid CPU/GPU saturation.
+        if count >= 9 and hasattr(self, "combo_stream"):
             self.combo_stream.blockSignals(True)
             sub_idx = self.combo_stream.findData(1)
             if sub_idx >= 0:
                 self.combo_stream.setCurrentIndex(sub_idx)
             self.combo_stream.blockSignals(False)
+            for i in range(min(count, len(self.video_slots))):
+                st = self.player_controller.get_slot_state(i)
+                if st and st.is_live and st.stream_type == 0:
+                    w_id = self.video_slots[i].get_win_id()
+                    if self.player_controller.reopen_live_play(i, win_id=w_id, stream_type=1):
+                        self.video_slots[i].set_stream_info(st.channel_name, "实时预览中 (子码流)")
 
         if count == 1:
             rows, cols = 1, 1
@@ -338,7 +390,11 @@ class LiveViewWidget(QWidget):
             self.grid_layout.removeWidget(slot)
             slot.setVisible(False)
 
-        # 2. Position the required slots in the grid layout
+        # 2. Position the required slots in the grid layout with uniform stretch
+        for c in range(8):
+            self.grid_layout.setColumnStretch(c, 1 if c < cols else 0)
+        for r in range(8):
+            self.grid_layout.setRowStretch(r, 1 if r < rows else 0)
         for i in range(count):
             r = i // cols
             c = i % cols
@@ -400,6 +456,12 @@ class LiveViewWidget(QWidget):
             else:
                 slot_widget.set_stream_info(slot.channel_name, "切换码流失败")
 
+    def _on_hw_decode_changed(self, index: int):
+        """Apply selected GPU hardware decoding mode and reopen active live streams."""
+        mode = self.combo_hw_decode.currentData() or "auto"
+        self.player_controller.set_hw_decode_mode(mode)
+        self.player_controller.reopen_all_live_slots()
+
     def toggle_fullscreen(self):
         """Request true OS fullscreen mode for the surveillance viewport."""
         self.fullscreen_requested.emit()
@@ -422,7 +484,8 @@ class LiveViewWidget(QWidget):
                 self._main_layout.setContentsMargins(4, 4, 4, 4)
                 self._main_layout.setSpacing(4)
         if hasattr(self, "btn_fullscreen"):
-            self.btn_fullscreen.setText("⛶ 退出全屏" if enabled else "⛶ 全屏显示")
+            self.btn_fullscreen.setText(" 退出全屏" if enabled else " 全屏")
+            apply_icon(self.btn_fullscreen, "minimize" if enabled else "maximize", "#CBD5E1", 14)
 
     def _reopen_slot_if_playing(self, slot_id: int):
         """Reopen playing stream on slot to force SDK hardware decoder to re-bind to new dimensions."""

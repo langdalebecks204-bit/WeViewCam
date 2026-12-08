@@ -4,20 +4,20 @@ Recording Playback Widget.
 Provides search by device/channel/date, recorded file list, interactive 24h timeline and playback control.
 """
 
-import calendar
 import sys
 import time as py_time
 from datetime import datetime, date, time as dt_time, timedelta
 from typing import List, Optional
-from PyQt5.QtCore import Qt, QTimer, pyqtSignal, QDate
+from PyQt5.QtCore import Qt, QTimer, pyqtSignal
 from PyQt5.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QComboBox,
+    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QComboBox,
     QPushButton, QDateEdit, QTreeWidget, QTreeWidgetItem,
     QHeaderView, QSplitter, QSlider, QFrame, QMessageBox, QFileDialog,
     QApplication
 )
 from ui.video_widget import VideoWidget
 from ui.timeline_bar import TimelineBar
+from ui.icons import apply_icon
 from core.player_controller import PlayerController
 from core.device_manager import DeviceManager
 from core.base_adapter import RecordSegment, PlaybackCommand
@@ -25,107 +25,6 @@ from core.logger import get_logger
 from ui.device_tree_widget import icon_online, icon_offline, icon_disconnected
 
 logger = get_logger("PlaybackWidget")
-
-
-class _SafeCalendarPopup(QFrame):
-    """Pure QPushButton calendar popup to avoid PyQt5 QCalendarWidget/QTableView SIGSEGV on Python 3.12."""
-
-    date_selected = pyqtSignal(date)
-
-    def __init__(self, initial_date: date, parent=None):
-        super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint)
-        self.setStyleSheet(
-            "QFrame { background-color: #1e222a; border: 1px solid #30363d; border-radius: 6px; }"
-            "QLabel { color: #e6edf3; border: none; }"
-            "QPushButton { background-color: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 4px; padding: 4px; min-width: 28px; min-height: 24px; }"
-            "QPushButton:hover { background-color: #30363d; }"
-        )
-        self._current_year = initial_date.year
-        self._current_month = initial_date.month
-        self._selected_date = initial_date
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(8, 8, 8, 8)
-        root.setSpacing(6)
-
-        header = QHBoxLayout()
-        btn_prev_m = QPushButton("◀", self)
-        btn_prev_m.setFixedWidth(28)
-        btn_prev_m.clicked.connect(lambda: self._shift_month(-1))
-        self.lbl_month = QLabel("", self)
-        self.lbl_month.setAlignment(Qt.AlignCenter)
-        self.lbl_month.setStyleSheet("font-weight: bold; font-size: 13px;")
-        btn_next_m = QPushButton("▶", self)
-        btn_next_m.setFixedWidth(28)
-        btn_next_m.clicked.connect(lambda: self._shift_month(1))
-        header.addWidget(btn_prev_m)
-        header.addWidget(self.lbl_month, 1)
-        header.addWidget(btn_next_m)
-        root.addLayout(header)
-
-        self._grid = QGridLayout()
-        self._grid.setSpacing(3)
-        for col, wname in enumerate(["一", "二", "三", "四", "五", "六", "日"]):
-            lbl = QLabel(wname, self)
-            lbl.setAlignment(Qt.AlignCenter)
-            lbl.setStyleSheet("color: #8b949e; font-size: 11px;")
-            self._grid.addWidget(lbl, 0, col)
-        root.addLayout(self._grid)
-
-        self._day_buttons: List[QPushButton] = []
-        for r in range(1, 7):
-            for c in range(7):
-                btn = QPushButton("", self)
-                btn.setFixedSize(30, 26)
-                self._grid.addWidget(btn, r, c)
-                self._day_buttons.append(btn)
-
-        btn_today = QPushButton("今天", self)
-        btn_today.clicked.connect(lambda: self._pick(date.today()))
-        root.addWidget(btn_today)
-        self._render_month()
-
-    def _shift_month(self, delta: int):
-        m = self._current_month + delta
-        y = self._current_year
-        if m < 1:
-            m = 12
-            y -= 1
-        elif m > 12:
-            m = 1
-            y += 1
-        self._current_year = y
-        self._current_month = m
-        self._render_month()
-
-    def _pick(self, d: date):
-        self.date_selected.emit(d)
-        self.close()
-
-    def _render_month(self):
-        self.lbl_month.setText(f"{self._current_year}年 {self._current_month:02d}月")
-        first_wd, num_days = calendar.monthrange(self._current_year, self._current_month)
-        for idx, btn in enumerate(self._day_buttons):
-            try:
-                btn.clicked.disconnect()
-            except Exception:
-                pass
-            day_num = idx - first_wd + 1
-            if 1 <= day_num <= num_days:
-                d = date(self._current_year, self._current_month, day_num)
-                btn.setText(str(day_num))
-                btn.setEnabled(True)
-                if d == self._selected_date:
-                    btn.setStyleSheet("background-color: #0e78ff; color: white; font-weight: bold; border: 1px solid #3894ff; border-radius: 4px;")
-                elif d == date.today():
-                    btn.setStyleSheet("background-color: #21262d; color: #58a6ff; border: 1px solid #388bfd; border-radius: 4px;")
-                else:
-                    btn.setStyleSheet("")
-                btn.clicked.connect(lambda checked=False, target=d: self._pick(target))
-            else:
-                btn.setText("")
-                btn.setEnabled(False)
-                btn.setStyleSheet("background: transparent; border: none;")
 
 
 class PlaybackWidget(QWidget):
@@ -159,58 +58,45 @@ class PlaybackWidget(QWidget):
         # 1. Left Query & File List Panel
         self.left_panel = QFrame(splitter)
         left_panel = self.left_panel
+        left_panel.setObjectName("playbackLeftPanel")
         self.left_panel.setMinimumWidth(260)
         self.left_panel.setMaximumWidth(320)
-        self.left_panel.setStyleSheet("background-color: #1e222a; border-right: 1px solid #2d3340;")
+        self.left_panel.setStyleSheet("QFrame#playbackLeftPanel { background-color: #131C2E; border-right: 1px solid #1E293B; }")
         left_layout = QVBoxLayout(self.left_panel)
         left_layout.setContentsMargins(10, 10, 10, 10)
         left_layout.setSpacing(8)
 
         left_title = QLabel("录像条件检索", left_panel)
-        left_title.setStyleSheet("color: #3894ff; font-weight: bold; font-size: 14px;")
+        left_title.setStyleSheet("color: #60A5FA; font-weight: bold; font-size: 14px;")
         left_layout.addWidget(left_title)
 
         # Device selector
         left_layout.addWidget(QLabel("选择监控设备:", left_panel))
         self.combo_device = QComboBox(left_panel)
+        self.combo_device.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.combo_device.setMinimumContentsLength(12)
         self.combo_device.currentIndexChanged.connect(self._on_device_changed)
         left_layout.addWidget(self.combo_device)
 
         # Channel selector
         left_layout.addWidget(QLabel("选择监控通道:", left_panel))
         self.combo_channel = QComboBox(left_panel)
+        self.combo_channel.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.combo_channel.setMinimumContentsLength(12)
         left_layout.addWidget(self.combo_channel)
 
-        # Date picker (disable QCalendarWidget/QTableView popup to avoid Python 3.12 PyQt5 SIGSEGV)
+        # Date picker
         left_layout.addWidget(QLabel("检索日期:", left_panel))
-        date_row = QHBoxLayout()
-        date_row.setSpacing(4)
-        self.btn_prev_date = QPushButton("◀", left_panel)
-        self.btn_prev_date.setFixedWidth(28)
-        self.btn_prev_date.setToolTip("前一天")
-        self.btn_prev_date.clicked.connect(lambda: self._shift_picker_date(-1))
         self.date_picker = QDateEdit(left_panel)
-        self.date_picker.setCalendarPopup(False)
-        self.date_picker.setDisplayFormat("yyyy-MM-dd")
+        self.date_picker.setCalendarPopup(True)
         self.date_picker.setDate(date.today())
-        self.btn_next_date = QPushButton("▶", left_panel)
-        self.btn_next_date.setFixedWidth(28)
-        self.btn_next_date.setToolTip("后一天")
-        self.btn_next_date.clicked.connect(lambda: self._shift_picker_date(1))
-        self.btn_date_popup = QPushButton("📅", left_panel)
-        self.btn_date_popup.setFixedWidth(30)
-        self.btn_date_popup.setToolTip("选择日期")
-        self.btn_date_popup.clicked.connect(self._open_safe_calendar)
-        date_row.addWidget(self.btn_prev_date)
-        date_row.addWidget(self.date_picker, 1)
-        date_row.addWidget(self.btn_next_date)
-        date_row.addWidget(self.btn_date_popup)
-        left_layout.addLayout(date_row)
+        left_layout.addWidget(self.date_picker)
 
         # Search button
-        self.btn_search = QPushButton("🔍 检索历史录像", left_panel)
+        self.btn_search = QPushButton(" 检索历史录像", left_panel)
+        apply_icon(self.btn_search, "search", "#FFFFFF", 14)
         self.btn_search.setProperty("class", "primaryBtn")
-        self.btn_search.setStyleSheet("background-color: #0e78ff; color: white; font-weight: bold; min-height: 28px;")
+        self.btn_search.setMinimumHeight(30)
         self.btn_search.clicked.connect(self.search_records)
         left_layout.addWidget(self.btn_search)
 
@@ -249,19 +135,19 @@ class PlaybackWidget(QWidget):
         zoom_bar = QHBoxLayout()
         zoom_bar.setContentsMargins(6, 0, 6, 0)
         lbl_zoom = QLabel("时间轴精度:", right_panel)
-        lbl_zoom.setStyleSheet("color: #8b949e; font-size: 12px;")
+        lbl_zoom.setStyleSheet("color: #94A3B8; font-size: 12px;")
         zoom_bar.addWidget(lbl_zoom)
 
         for text, hours in [("24小时", 24.0), ("12小时", 12.0), ("4小时", 4.0), ("1小时", 1.0)]:
             btn = QPushButton(text, right_panel)
-            btn.setFixedSize(60, 22)
-            btn.setStyleSheet("font-size: 11px; padding: 0;")
+            btn.setFixedSize(62, 24)
+            btn.setStyleSheet("font-size: 11px; padding: 0 4px;")
             btn.clicked.connect(lambda _, h=hours: self.timeline.set_zoom_duration(h))
             zoom_bar.addWidget(btn)
 
         zoom_bar.addStretch()
         self.lbl_time_display = QLabel("当前时间: 00:00:00", right_panel)
-        self.lbl_time_display.setStyleSheet("color: #58a6ff; font-weight: bold; font-size: 13px;")
+        self.lbl_time_display.setStyleSheet("color: #60A5FA; font-weight: 700; font-size: 13px; font-family: 'JetBrains Mono', 'Consolas', monospace;")
         zoom_bar.addWidget(self.lbl_time_display)
 
         right_layout.addLayout(zoom_bar)
@@ -273,34 +159,39 @@ class PlaybackWidget(QWidget):
 
         # Playback Control Bar
         ctrl_bar = QFrame(right_panel)
-        ctrl_bar.setStyleSheet("background-color: #1f232c; border-radius: 4px; padding: 4px;")
+        ctrl_bar.setObjectName("playbackCtrlBar")
+        ctrl_bar.setStyleSheet("QFrame#playbackCtrlBar { background-color: #131C2E; border: 1px solid #1E293B; border-radius: 8px; padding: 4px; }")
         ctrl_layout = QHBoxLayout(ctrl_bar)
         ctrl_layout.setContentsMargins(8, 4, 8, 4)
         ctrl_layout.setSpacing(10)
 
-        self.btn_play = QPushButton("▶ 播放", ctrl_bar)
-        self.btn_play.setMinimumWidth(70)
-        self.btn_play.setStyleSheet("background-color: #238636; color: white; font-weight: bold;")
+        self.btn_play = QPushButton(" 播放", ctrl_bar)
+        apply_icon(self.btn_play, "play", "#FFFFFF", 14)
+        self.btn_play.setMinimumWidth(76)
+        self.btn_play.setStyleSheet("background-color: #3B82F6; color: #FFFFFF; border: 1px solid #3B82F6; font-weight: 600;")
         self.btn_play.clicked.connect(self._toggle_play_pause)
         ctrl_layout.addWidget(self.btn_play)
 
-        self.btn_stop = QPushButton("⏹ 停止", ctrl_bar)
+        self.btn_stop = QPushButton(" 停止", ctrl_bar)
+        apply_icon(self.btn_stop, "square", "#F87171", 13)
+        self.btn_stop.setProperty("class", "dangerBtn")
         self.btn_stop.clicked.connect(self.stop_playback)
         ctrl_layout.addWidget(self.btn_stop)
 
-        self.btn_slow = QPushButton("◀◀ 慢放", ctrl_bar)
+        self.btn_slow = QPushButton("慢放", ctrl_bar)
         self.btn_slow.clicked.connect(self._slow_down)
         ctrl_layout.addWidget(self.btn_slow)
 
-        self.btn_normal = QPushButton("1x 正常", ctrl_bar)
+        self.btn_normal = QPushButton("1x", ctrl_bar)
         self.btn_normal.clicked.connect(self._normal_speed)
         ctrl_layout.addWidget(self.btn_normal)
 
-        self.btn_fast = QPushButton("▶▶ 快放", ctrl_bar)
+        self.btn_fast = QPushButton("快放", ctrl_bar)
         self.btn_fast.clicked.connect(self._speed_up)
         ctrl_layout.addWidget(self.btn_fast)
 
-        self.btn_step = QPushButton("⏯ 单帧", ctrl_bar)
+        self.btn_step = QPushButton(" 单帧", ctrl_bar)
+        apply_icon(self.btn_step, "skip-forward", "#CBD5E1", 14)
         self.btn_step.clicked.connect(self._step_frame)
         ctrl_layout.addWidget(self.btn_step)
 
@@ -313,16 +204,18 @@ class PlaybackWidget(QWidget):
         ctrl_layout.addWidget(self.slider_pos, 1)
 
         self.lbl_speed = QLabel("倍速: 1x", ctrl_bar)
-        self.lbl_speed.setStyleSheet("color: #3894ff; font-weight: bold;")
+        self.lbl_speed.setStyleSheet("color: #60A5FA; font-weight: 600; font-family: 'JetBrains Mono', 'Consolas', monospace;")
         ctrl_layout.addWidget(self.lbl_speed)
 
         # Snapshot & download
-        self.btn_snap = QPushButton("📸 截取画面", ctrl_bar)
+        self.btn_snap = QPushButton(" 截取画面", ctrl_bar)
+        apply_icon(self.btn_snap, "camera", "#CBD5E1", 14)
         self.btn_snap.clicked.connect(self._snapshot)
         ctrl_layout.addWidget(self.btn_snap)
 
         # Fullscreen toggle button
-        self.btn_fullscreen = QPushButton("⛶ 全屏", ctrl_bar)
+        self.btn_fullscreen = QPushButton(" 全屏", ctrl_bar)
+        apply_icon(self.btn_fullscreen, "maximize", "#CBD5E1", 14)
         self.btn_fullscreen.clicked.connect(self._toggle_fullscreen_playback)
         ctrl_layout.addWidget(self.btn_fullscreen)
 
@@ -340,19 +233,6 @@ class PlaybackWidget(QWidget):
         self.play_timer = QTimer(self)
         self.play_timer.setInterval(1000)
         self.play_timer.timeout.connect(self._on_timer_tick)
-
-    def _shift_picker_date(self, days: int):
-        cur = self.date_picker.date().toPyDate()
-        nxt = cur + timedelta(days=days)
-        self.date_picker.setDate(QDate(nxt.year, nxt.month, nxt.day))
-
-    def _open_safe_calendar(self):
-        cur = self.date_picker.date().toPyDate()
-        popup = _SafeCalendarPopup(cur, self)
-        popup.date_selected.connect(lambda d: self.date_picker.setDate(QDate(d.year, d.month, d.day)))
-        pos = self.btn_date_popup.mapToGlobal(self.btn_date_popup.rect().bottomLeft())
-        popup.move(pos)
-        popup.show()
 
     def refresh_devices_combo(self):
         """Update device dropdown from DeviceManager."""
@@ -406,7 +286,7 @@ class PlaybackWidget(QWidget):
         records = adapter.find_records(ch_no, start_time, end_time)
 
         self.btn_search.setEnabled(True)
-        self.btn_search.setText("🔍 检索历史录像")
+        self.btn_search.setText(" 检索历史录像")
 
         self.current_records = records
         self.timeline.set_date(target_date)
@@ -493,8 +373,9 @@ class PlaybackWidget(QWidget):
             if ok:
                 self.is_playing = True
                 self.is_paused = False
-                self.btn_play.setText("⏸ 暂停")
-                self.btn_play.setStyleSheet("background-color: #d29922; color: white; font-weight: bold;")
+                self.btn_play.setText(" 暂停")
+                apply_icon(self.btn_play, "pause", "#FFFFFF", 14)
+                self.btn_play.setStyleSheet("background-color: #D97706; color: #FFFFFF; border: 1px solid #F59E0B; font-weight: 600;")
                 self.video_slot.set_stream_info(ch_name, f"回放中 ({target_time.strftime('%H:%M:%S')})")
                 self.timeline.set_current_time(target_time)
                 self.play_timer.start()
@@ -520,15 +401,17 @@ class PlaybackWidget(QWidget):
             # Resume
             self.player_controller.control_playback(self.playback_slot_id, PlaybackCommand.RESTART)
             self.is_paused = False
-            self.btn_play.setText("⏸ 暂停")
-            self.btn_play.setStyleSheet("background-color: #d29922; color: white; font-weight: bold;")
+            self.btn_play.setText(" 暂停")
+            apply_icon(self.btn_play, "pause", "#FFFFFF", 14)
+            self.btn_play.setStyleSheet("background-color: #D97706; color: #FFFFFF; border: 1px solid #F59E0B; font-weight: 600;")
             self.play_timer.start()
         else:
             # Pause
             self.player_controller.control_playback(self.playback_slot_id, PlaybackCommand.PAUSE)
             self.is_paused = True
-            self.btn_play.setText("▶ 继续")
-            self.btn_play.setStyleSheet("background-color: #238636; color: white; font-weight: bold;")
+            self.btn_play.setText(" 继续")
+            apply_icon(self.btn_play, "play", "#FFFFFF", 14)
+            self.btn_play.setStyleSheet("background-color: #3B82F6; color: #FFFFFF; border: 1px solid #3B82F6; font-weight: 600;")
             self.play_timer.stop()
 
     def stop_playback(self):
@@ -536,8 +419,9 @@ class PlaybackWidget(QWidget):
         self.video_slot.clear_stream()
         self.is_playing = False
         self.is_paused = False
-        self.btn_play.setText("▶ 播放")
-        self.btn_play.setStyleSheet("background-color: #238636; color: white; font-weight: bold;")
+        self.btn_play.setText(" 播放")
+        apply_icon(self.btn_play, "play", "#FFFFFF", 14)
+        self.btn_play.setStyleSheet("background-color: #3B82F6; color: #FFFFFF; border: 1px solid #3B82F6; font-weight: 600;")
         self.play_timer.stop()
         self.slider_pos.setValue(0)
 
@@ -603,7 +487,8 @@ class PlaybackWidget(QWidget):
         self.is_fullscreen = not getattr(self, "is_fullscreen", False)
         self.left_panel.setVisible(not self.is_fullscreen)
         if hasattr(self, "btn_fullscreen"):
-            self.btn_fullscreen.setText("⛶ 还原" if self.is_fullscreen else "⛶ 全屏")
+            self.btn_fullscreen.setText(" 还原" if self.is_fullscreen else " 全屏")
+            apply_icon(self.btn_fullscreen, "minimize" if self.is_fullscreen else "maximize", "#CBD5E1", 14)
 
         def _reopen_or_refresh():
             w_id = self.video_slot.get_win_id()

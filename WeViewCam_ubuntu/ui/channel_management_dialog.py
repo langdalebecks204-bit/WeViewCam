@@ -77,8 +77,8 @@ class ChannelManagementDialog(QDialog):
 
         title = f"通道管理 - {self.dev.name if self.dev else device_id}"
         self.setWindowTitle(title)
-        self.setMinimumSize(680, 480)
-        self.resize(720, 520)
+        self.setMinimumSize(780, 500)
+        self.resize(840, 540)
         self.setModal(True)
 
         self._init_ui()
@@ -104,19 +104,29 @@ class ChannelManagementDialog(QDialog):
         layout.addLayout(header_box)
 
         # Action bar
+        from ui.icons import apply_icon
         act_box = QHBoxLayout()
         act_box.setSpacing(8)
 
-        self.btn_add = QPushButton("＋ 添加通道", self)
-        self.btn_add.setStyleSheet("background-color: #238636; color: white; font-weight: bold;")
+        self.btn_add = QPushButton(" 添加通道", self)
+        apply_icon(self.btn_add, "plus", "#FFFFFF", 14)
+        self.btn_add.setStyleSheet("background-color: #15803D; color: #FFFFFF; border: 1px solid #22C55E; font-weight: 600;")
         self.btn_add.clicked.connect(self._on_add_channel)
         act_box.addWidget(self.btn_add)
 
-        self.btn_enable_all = QPushButton("✓ 全部启用", self)
+        self.btn_enable_all = QPushButton(" 全部启用", self)
+        apply_icon(self.btn_enable_all, "check", "#CBD5E1", 14)
         self.btn_enable_all.clicked.connect(lambda: self._on_batch_toggle(True))
         act_box.addWidget(self.btn_enable_all)
 
-        self.btn_disable_all = QPushButton("✕ 全部停用", self)
+        self.btn_enable_online = QPushButton(" 启用在线通道", self)
+        apply_icon(self.btn_enable_online, "check-circle", "#22C55E", 14)
+        self.btn_enable_online.setToolTip("仅将当前在线的通道设为启用")
+        self.btn_enable_online.clicked.connect(self._on_enable_online_only)
+        act_box.addWidget(self.btn_enable_online)
+
+        self.btn_disable_all = QPushButton(" 全部停用", self)
+        apply_icon(self.btn_disable_all, "x", "#F87171", 14)
         self.btn_disable_all.clicked.connect(lambda: self._on_batch_toggle(False))
         act_box.addWidget(self.btn_disable_all)
 
@@ -138,9 +148,10 @@ class ChannelManagementDialog(QDialog):
         self.table.header().setSectionResizeMode(4, QHeaderView.ResizeToContents)
         self.table.header().setSectionResizeMode(5, QHeaderView.ResizeToContents)
         self.table.setStyleSheet(
-            "QTreeWidget { background-color: #161b22; alternate-background-color: #0d1117; "
-            "border: 1px solid #30363d; border-radius: 6px; } "
-            "QHeaderView::section { background-color: #21262d; color: #c9d1d9; border: 1px solid #30363d; padding: 6px; font-weight: bold; }"
+            "QTreeWidget { background-color: #0F172A; alternate-background-color: #131C2E; "
+            "border: 1px solid #1E293B; border-radius: 8px; } "
+            "QTreeWidget::item { padding: 0px 6px; height: 38px; } "
+            "QHeaderView::section { background-color: #131C2E; color: #94A3B8; border: 1px solid #1E293B; padding: 6px 8px; font-weight: 600; }"
         )
         # 兼容性代理：提供 rowCount 方法供上层和测试无缝调用
         self.table.rowCount = lambda: self.table.topLevelItemCount()
@@ -186,15 +197,19 @@ class ChannelManagementDialog(QDialog):
                 ""
             ])
             item.setTextAlignment(0, Qt.AlignCenter)
+            item.setTextAlignment(1, Qt.AlignLeft | Qt.AlignVCenter)
             item.setTextAlignment(2, Qt.AlignCenter)
             item.setTextAlignment(3, Qt.AlignCenter)
-            item.setForeground(2, QColor("#3fb950" if is_online else "#8b949e"))
-            item.setForeground(3, QColor("#58a6ff" if is_ptz else "#c9d1d9"))
+            item.setForeground(2, QColor("#22C55E" if is_online else "#64748B"))
+            item.setForeground(3, QColor("#60A5FA" if is_ptz else "#CBD5E1"))
+            from PyQt5.QtCore import QSize
+            item.setSizeHint(0, QSize(0, 38))
 
             self.table.addTopLevelItem(item)
 
             # 4. Enabled checkbox
             chk_widget = QWidget()
+            chk_widget.setFixedHeight(38)
             chk_layout = QHBoxLayout(chk_widget)
             chk_layout.setContentsMargins(6, 0, 6, 0)
             chk_layout.setAlignment(Qt.AlignCenter)
@@ -208,17 +223,26 @@ class ChannelManagementDialog(QDialog):
 
             # 5. Operations
             op_widget = QWidget()
+            op_widget.setFixedHeight(38)
             op_layout = QHBoxLayout(op_widget)
-            op_layout.setContentsMargins(4, 2, 4, 2)
+            op_layout.setContentsMargins(6, 0, 6, 0)
             op_layout.setSpacing(6)
+            op_layout.setAlignment(Qt.AlignVCenter)
 
-            btn_rename = QPushButton("✏️ 重命名", op_widget)
-            btn_rename.setStyleSheet("font-size: 11px; padding: 2px 8px;")
+            from ui.icons import apply_icon
+            btn_rename = QPushButton(" 重命名", op_widget)
+            apply_icon(btn_rename, "edit", "#CBD5E1", 13)
+            btn_rename.setFixedHeight(26)
+            btn_rename.setMinimumWidth(78)
+            btn_rename.setStyleSheet("font-size: 12px; padding: 2px 10px;")
             btn_rename.clicked.connect(lambda _, c_no=ch.channel_no, old_n=ch.name: self._on_rename_channel(c_no, old_n))
             op_layout.addWidget(btn_rename)
 
-            btn_del = QPushButton("🗑️ 删除", op_widget)
-            btn_del.setStyleSheet("font-size: 11px; padding: 2px 6px; color: #f85149;")
+            btn_del = QPushButton(" 删除", op_widget)
+            apply_icon(btn_del, "trash", "#F87171", 13)
+            btn_del.setFixedHeight(26)
+            btn_del.setMinimumWidth(70)
+            btn_del.setStyleSheet("font-size: 12px; padding: 2px 10px; color: #F87171;")
             btn_del.clicked.connect(lambda _, c_no=ch.channel_no, c_name=ch.name: self._on_delete_channel(c_no, c_name))
             op_layout.addWidget(btn_del)
 
@@ -245,6 +269,16 @@ class ChannelManagementDialog(QDialog):
 
     def _on_batch_toggle(self, enabled: bool):
         self.device_manager.batch_set_channels_enabled(self.device_id, enabled)
+        self._load_channels()
+
+    def _on_enable_online_only(self):
+        dev = self.device_manager.get_device(self.device_id)
+        if not dev:
+            return
+        for ch in dev.channels:
+            extra = getattr(ch, "extra", None) or {}
+            if getattr(ch, "is_online", True) and not extra.get("unattached", False):
+                self.device_manager.set_channel_enabled(self.device_id, ch.channel_no, True)
         self._load_channels()
 
     def _on_add_channel(self):

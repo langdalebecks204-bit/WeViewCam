@@ -41,7 +41,7 @@ class VideoSurface(QWidget):
         self.setAttribute(Qt.WA_NoSystemBackground, True)
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
         self.setAcceptDrops(True)
-        self.setStyleSheet("background-color: #0a0c10;")
+        self.setStyleSheet("background-color: #060911;")
         self._win_id = int(self.winId())
 
         # Defer RtspPlayerManager import/registration until after initial window paint
@@ -77,7 +77,7 @@ class VideoSurface(QWidget):
             self.setStyleSheet("background-color: transparent;")
         else:
             self._current_frame = None
-            self.setStyleSheet("background-color: #0a0c10;")
+            self.setStyleSheet("background-color: #060911;")
             self.update()
             self.repaint()
 
@@ -171,8 +171,9 @@ class VideoWidget(QFrame):
         self.setProperty("class", "videoSlot")
         self.setFrameShape(QFrame.StyledPanel)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
-        self.setMinimumSize(160, 120)
+        self.setMinimumSize(64, 48)
         self.setAcceptDrops(True)
+        self.setStyleSheet("QFrame#videoSlot { border: 2px solid #1E293B; background-color: #060911; border-radius: 4px; }")
 
         self._init_ui()
 
@@ -183,23 +184,22 @@ class VideoWidget(QFrame):
 
         # 1. Top OSD Bar
         self.top_osd = QFrame(self)
-        self.top_osd.setStyleSheet("background-color: rgba(15, 18, 24, 0.75); min-height: 24px;")
+        self.top_osd.setStyleSheet("background-color: rgba(11, 17, 30, 0.85); min-height: 24px;")
         top_layout = QHBoxLayout(self.top_osd)
         top_layout.setContentsMargins(6, 2, 6, 2)
         top_layout.setSpacing(6)
 
         # Recording dot
         self.rec_dot = QLabel("● REC", self.top_osd)
-        self.rec_dot.setStyleSheet("color: #ff3b30; font-weight: bold; font-size: 11px;")
+        self.rec_dot.setStyleSheet("color: #EF4444; font-weight: 700; font-size: 11px;")
         self.rec_dot.setVisible(False)
         top_layout.addWidget(self.rec_dot)
 
-        # Channel name
+        # Channel name (Ignored horizontal policy prevents long names from pushing 32-split grid columns)
         self.title_label = QLabel(f"窗口 {self.slot_id + 1}", self.top_osd)
-        self.title_label.setStyleSheet("color: #e6edf3; font-weight: 500; font-size: 12px;")
-        top_layout.addWidget(self.title_label)
-
-        top_layout.addStretch()
+        self.title_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.title_label.setStyleSheet("color: #F8FAFC; font-weight: 600; font-size: 12px;")
+        top_layout.addWidget(self.title_label, 1)
 
         # Slot close button
         self.btn_close = QPushButton("✕", self.top_osd)
@@ -220,19 +220,20 @@ class VideoWidget(QFrame):
 
         # 3. Bottom Status Bar (OSD)
         self.bottom_osd = QFrame(self)
-        self.bottom_osd.setStyleSheet("background-color: rgba(15, 18, 24, 0.75); min-height: 20px;")
+        self.bottom_osd.setStyleSheet("background-color: rgba(11, 17, 30, 0.85); min-height: 20px;")
         bottom_layout = QHBoxLayout(self.bottom_osd)
         bottom_layout.setContentsMargins(6, 1, 6, 1)
 
         self.status_label = QLabel("无信号", self.bottom_osd)
-        self.status_label.setStyleSheet("color: #8b949e; font-size: 11px;")
-        bottom_layout.addWidget(self.status_label)
-
-        bottom_layout.addStretch()
+        self.status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.status_label.setStyleSheet("color: #94A3B8; font-size: 11px;")
+        bottom_layout.addWidget(self.status_label, 1)
 
         self.fps_label = QLabel("", self.bottom_osd)
-        self.fps_label.setStyleSheet("color: #58a6ff; font-size: 11px;")
-        bottom_layout.addWidget(self.fps_label)
+        self.fps_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.fps_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.fps_label.setStyleSheet("color: #60A5FA; font-size: 11px; font-family: 'JetBrains Mono', 'Consolas', monospace;")
+        bottom_layout.addWidget(self.fps_label, 1)
 
         main_layout.addWidget(self.bottom_osd)
 
@@ -241,15 +242,17 @@ class VideoWidget(QFrame):
         return self.surface.get_win_id()
 
     def set_selected(self, selected: bool):
-        """Set visual highlight border."""
-        self._is_selected = selected
-        if selected:
+        """Set visual highlight border without re-polishing unchanged slots or resizing inner HWND."""
+        if self._is_selected == bool(selected):
+            return
+        self._is_selected = bool(selected)
+        if self._is_selected:
             self.setStyleSheet(
-                "QFrame#videoSlot { border: 2px solid #3894ff; background-color: #0d1117; }"
+                "QFrame#videoSlot { border: 2px solid #3B82F6; background-color: #060911; border-radius: 4px; }"
             )
         else:
             self.setStyleSheet(
-                "QFrame#videoSlot { border: 1px solid #232731; background-color: #0b0c0e; }"
+                "QFrame#videoSlot { border: 2px solid #1E293B; background-color: #060911; border-radius: 4px; }"
             )
 
     def set_stream_info(self, channel_name: str, status: str = "预览中"):
@@ -257,7 +260,7 @@ class VideoWidget(QFrame):
         self._channel_name = channel_name
         self.title_label.setText(channel_name if channel_name else f"窗口 {self.slot_id + 1}")
         self.status_label.setText(status)
-        self.status_label.setStyleSheet("color: #3fb950; font-size: 11px;")
+        self.status_label.setStyleSheet("color: #22C55E; font-size: 11px;")
         self.fps_label.setText("")
         self.surface.set_playing(True)
 
@@ -284,7 +287,7 @@ class VideoWidget(QFrame):
         self.rec_dot.setVisible(False)
         self.title_label.setText(f"窗口 {self.slot_id + 1}")
         self.status_label.setText("空闲")
-        self.status_label.setStyleSheet("color: #8b949e; font-size: 11px;")
+        self.status_label.setStyleSheet("color: #94A3B8; font-size: 11px;")
         self.fps_label.setText("")
         # Force surface redraw to clean dark background
         self.surface.set_playing(False)
@@ -368,13 +371,16 @@ class VideoWidget(QFrame):
         super().mouseDoubleClickEvent(event)
 
     def contextMenuEvent(self, event):
+        from ui.icons import svg_icon
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #21262d; border: 1px solid #30363d; color: #c9d1d9; }")
 
-        act_snap = menu.addAction("📸 单帧抓图")
-        act_rec = menu.addAction("⏹ 停止录像" if self._is_recording else "⏺ 开始录像")
+        act_snap = menu.addAction(svg_icon("camera", "#CBD5E1", 14), "单帧抓图")
+        act_rec = menu.addAction(
+            svg_icon("square" if self._is_recording else "disc", "#F87171", 14),
+            "停止录像" if self._is_recording else "开始录像",
+        )
         menu.addSeparator()
-        act_close = menu.addAction("✕ 关闭视口")
+        act_close = menu.addAction(svg_icon("x", "#94A3B8", 14), "关闭视口")
 
         action = menu.exec_(self.mapToGlobal(event.pos()))
         if action == act_snap:

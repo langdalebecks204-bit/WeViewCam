@@ -1,6 +1,7 @@
 package com.weviewcam.client.ui.playback;
 
 import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.LayoutInflater;
@@ -58,6 +59,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         }
     };
     private TextView tvPlaybackTime;
+    private Button btnPickTime;
     private TimelineBarView timelineBar;
     private Button btnAspectRatio;
     private Button btnFullscreen;
@@ -84,6 +86,18 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
     private int playbackHandle = -1;
     private boolean isPlaying = false;
     private float currentSpeed = 1.0f;
+    private java.util.concurrent.ExecutorService sdkExecutor;
+    private final java.util.concurrent.atomic.AtomicInteger searchSeq =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+    private final java.util.concurrent.atomic.AtomicInteger playbackSeq =
+            new java.util.concurrent.atomic.AtomicInteger(0);
+
+    private synchronized void runOnSdkThread(Runnable task) {
+        if (sdkExecutor == null || sdkExecutor.isShutdown() || sdkExecutor.isTerminated()) {
+            sdkExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        }
+        sdkExecutor.execute(task);
+    }
 
     private final DeviceManager.OnDeviceChangeListener deviceChangeListener = this::loadChannels;
 
@@ -115,6 +129,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         btnSearchRecords = root.findViewById(R.id.btn_search_records);
         viewportPlayback = root.findViewById(R.id.viewport_playback);
         tvPlaybackTime = root.findViewById(R.id.tv_playback_time);
+        btnPickTime = root.findViewById(R.id.btn_pick_time);
         timelineBar = root.findViewById(R.id.timeline_bar);
 
         layoutPlaybackToolbar = root.findViewById(R.id.layout_playback_toolbar);
@@ -146,6 +161,12 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
             viewportPlayback.setOnClickListener(v -> showChannelPickerDialog());
         }
         btnSelectDate.setOnClickListener(v -> showDatePicker());
+        if (btnPickTime != null) {
+            btnPickTime.setOnClickListener(v -> showTimePicker());
+        }
+        if (tvPlaybackTime != null) {
+            tvPlaybackTime.setOnClickListener(v -> showTimePicker());
+        }
         btnSearchRecords.setOnClickListener(v -> searchRecords());
         if (btnAspectRatio != null) {
             btnAspectRatio.setOnClickListener(v -> cycleAspectRatio());
@@ -306,7 +327,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
     }
 
     private void updateAdapter() {
-        new Thread(this::updateAdapterSync).start();
+        runOnSdkThread(this::updateAdapterSync);
     }
 
     private synchronized void updateAdapterSync() {
@@ -340,23 +361,56 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         dlg.show();
     }
 
+    private void showTimePicker() {
+        Calendar cur = Calendar.getInstance();
+        Date curDate = (timelineBar != null && timelineBar.getCurrentTime() != null)
+                ? timelineBar.getCurrentTime()
+                : selectedCalendar.getTime();
+        cur.setTime(curDate);
+        new TimePickerDialog(
+                requireContext(),
+                (view, hourOfDay, minute) -> {
+                    Calendar target = (Calendar) selectedCalendar.clone();
+                    target.set(Calendar.HOUR_OF_DAY, hourOfDay);
+                    target.set(Calendar.MINUTE, minute);
+                    target.set(Calendar.SECOND, 0);
+                    target.set(Calendar.MILLISECOND, 0);
+                    Date targetDate = target.getTime();
+                    if (timelineBar != null) {
+                        timelineBar.setCurrentTime(targetDate);
+                    }
+                    if (tvPlaybackTime != null) {
+                        tvPlaybackTime.setText("当前定位: " + fullDateFormat.format(targetDate));
+                    }
+                    seekToTime(targetDate);
+                },
+                cur.get(Calendar.HOUR_OF_DAY),
+                cur.get(Calendar.MINUTE),
+                true
+        ).show();
+    }
+
     private void searchRecords() {
         if (selectedChannel == null) return;
 
+        final int seq = searchSeq.incrementAndGet();
         Calendar start = (Calendar) selectedCalendar.clone();
         start.set(Calendar.HOUR_OF_DAY, 0);
         start.set(Calendar.MINUTE, 0);
         start.set(Calendar.SECOND, 0);
+        start.set(Calendar.MILLISECOND, 0);
 
         Calendar end = (Calendar) selectedCalendar.clone();
         end.set(Calendar.HOUR_OF_DAY, 23);
         end.set(Calendar.MINUTE, 59);
         end.set(Calendar.SECOND, 59);
+        end.set(Calendar.MILLISECOND, 0);
 
         btnSearchRecords.setEnabled(false);
         btnSearchRecords.setText("检索中...");
 
-        new Thread(() -> {
+        runOnSdkThread(() -> {
+            if (seq != searchSeq.get()) return;
             if (currentAdapter == null) {
                 updateAdapterSync();
             }
@@ -367,6 +421,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
             final List<RecordSegment> finalRecords = records;
             if (getActivity() != null) {
                 getActivity().runOnUiThread(() -> {
+                    if (seq != searchSeq.get()) return;
                     btnSearchRecords.setEnabled(true);
                     btnSearchRecords.setText("检索录像");
                     timelineBar.setRecords(finalRecords);
@@ -377,30 +432,39 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                     }
                 });
             }
-        }).start();
+        });
     }
 
     private void seekToTime(Date time) {
-        if (currentAdapter == null || selectedChannel == null) return;
-
-        if (playbackHandle >= 0) {
-            final int oldHandle = playbackHandle;
-            new Thread(() -> currentAdapter.stopPlayback(oldHandle)).start();
-            playbackHandle = -1;
+        if (selectedChannel == null) {
+            Toast.makeText(getContext(), "请先选择回放通道", Toast.LENGTH_SHORT).show();
+            return;
         }
+        final int seq = playbackSeq.incrementAndGet();
 
         Calendar endOfDay = Calendar.getInstance();
         endOfDay.setTime(time);
         endOfDay.set(Calendar.HOUR_OF_DAY, 23);
         endOfDay.set(Calendar.MINUTE, 59);
         endOfDay.set(Calendar.SECOND, 59);
+        endOfDay.set(Calendar.MILLISECOND, 0);
 
         Runnable startTask = new Runnable() {
             int retries = 0;
             @Override
             public void run() {
+                if (seq != playbackSeq.get()) return;
                 if (viewportPlayback != null && viewportPlayback.isSurfaceReady()) {
-                    new Thread(() -> {
+                    runOnSdkThread(() -> {
+                        if (seq != playbackSeq.get()) return;
+                        if (currentAdapter == null) {
+                            updateAdapterSync();
+                        }
+                        if (currentAdapter == null) return;
+                        if (playbackHandle >= 0) {
+                            currentAdapter.stopPlayback(playbackHandle);
+                            playbackHandle = -1;
+                        }
                         int handle = currentAdapter.startPlaybackByTime(
                                 selectedChannel.getChannelNo(),
                                 viewportPlayback.getSurface(),
@@ -409,6 +473,12 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                         );
                         if (getActivity() != null) {
                             getActivity().runOnUiThread(() -> {
+                                if (seq != playbackSeq.get()) {
+                                    if (handle >= 0 && currentAdapter != null) {
+                                        runOnSdkThread(() -> currentAdapter.stopPlayback(handle));
+                                    }
+                                    return;
+                                }
                                 playbackHandle = handle;
                                 if (playbackHandle >= 0) {
                                     isPlaying = true;
@@ -423,8 +493,8 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                                 }
                             });
                         }
-                    }).start();
-                } else if (retries < 5 && viewportPlayback != null) {
+                    });
+                } else if (retries < 8 && viewportPlayback != null) {
                     retries++;
                     viewportPlayback.postDelayed(this, 150);
                 } else {
@@ -434,64 +504,90 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         };
 
         if (viewportPlayback != null) {
-            viewportPlayback.postDelayed(startTask, 50);
+            viewportPlayback.postDelayed(startTask, 30);
         }
     }
 
     private void togglePlayPause() {
-        if (currentAdapter == null || playbackHandle < 0) {
+        final int handle = playbackHandle;
+        if (currentAdapter == null || handle < 0) {
             seekToTime(timelineBar.getCurrentTime());
             return;
         }
 
-        if (isPlaying) {
-            currentAdapter.playbackControl(playbackHandle, PlaybackCommand.PAUSE, 0);
-            isPlaying = false;
-            btnPlay.setText("播放");
-        } else {
-            currentAdapter.playbackControl(playbackHandle, PlaybackCommand.START, 0);
-            isPlaying = true;
-            btnPlay.setText("暂停");
-        }
+        final boolean targetPause = isPlaying;
+        isPlaying = !targetPause;
+        btnPlay.setText(isPlaying ? "暂停" : "播放");
+        runOnSdkThread(() -> {
+            if (currentAdapter == null) return;
+            currentAdapter.playbackControl(
+                    handle,
+                    targetPause ? PlaybackCommand.PAUSE : PlaybackCommand.START,
+                    0
+            );
+        });
     }
 
     private void stopPlayback() {
-        if (currentAdapter != null && playbackHandle >= 0) {
-            currentAdapter.stopPlayback(playbackHandle);
-            playbackHandle = -1;
-            isPlaying = false;
-            btnPlay.setText("播放");
-            viewportPlayback.setPlayHandle(-1);
+        playbackSeq.incrementAndGet();
+        final int handle = playbackHandle;
+        playbackHandle = -1;
+        isPlaying = false;
+        if (btnPlay != null) btnPlay.setText("播放");
+        if (viewportPlayback != null) viewportPlayback.setPlayHandle(-1);
+        if (currentAdapter != null && handle >= 0) {
+            runOnSdkThread(() -> {
+                if (currentAdapter != null) {
+                    currentAdapter.stopPlayback(handle);
+                }
+            });
             Toast.makeText(getContext(), "回放已停止", Toast.LENGTH_SHORT).show();
         }
     }
 
     private void fastForward() {
-        if (currentAdapter != null && playbackHandle >= 0) {
+        final int handle = playbackHandle;
+        if (currentAdapter != null && handle >= 0) {
             currentSpeed = Math.min(16f, currentSpeed * 2f);
-            currentAdapter.playbackControl(playbackHandle, PlaybackCommand.FAST, (int) currentSpeed);
-            Toast.makeText(getContext(), "快进 " + (int) currentSpeed + "x", Toast.LENGTH_SHORT).show();
+            final int spd = (int) currentSpeed;
+            runOnSdkThread(() -> {
+                if (currentAdapter != null) {
+                    currentAdapter.playbackControl(handle, PlaybackCommand.FAST, spd);
+                }
+            });
+            Toast.makeText(getContext(), "快进 " + spd + "x", Toast.LENGTH_SHORT).show();
         }
     }
 
     private void slowMotion() {
-        if (currentAdapter != null && playbackHandle >= 0) {
+        final int handle = playbackHandle;
+        if (currentAdapter != null && handle >= 0) {
             currentSpeed = Math.max(0.25f, currentSpeed / 2f);
-            currentAdapter.playbackControl(playbackHandle, PlaybackCommand.SLOW, 0);
+            runOnSdkThread(() -> {
+                if (currentAdapter != null) {
+                    currentAdapter.playbackControl(handle, PlaybackCommand.SLOW, 0);
+                }
+            });
             Toast.makeText(getContext(), "慢放", Toast.LENGTH_SHORT).show();
         }
     }
 
     private void stepFrame() {
-        if (currentAdapter != null && playbackHandle >= 0) {
-            currentAdapter.playbackControl(playbackHandle, PlaybackCommand.STEP_FRAME, 0);
+        final int handle = playbackHandle;
+        if (currentAdapter != null && handle >= 0) {
             isPlaying = false;
             btnPlay.setText("播放");
+            runOnSdkThread(() -> {
+                if (currentAdapter != null) {
+                    currentAdapter.playbackControl(handle, PlaybackCommand.STEP_FRAME, 0);
+                }
+            });
         }
     }
 
     private void takeSnapshot() {
-        if (currentAdapter == null || playbackHandle < 0) {
+        final int handle = playbackHandle;
+        if (currentAdapter == null || handle < 0) {
             Toast.makeText(getContext(), "请在回放进行中抓图", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -500,8 +596,13 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
 
         String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(new Date());
         File photo = new File(dir, "PLAYBACK_SNAP_" + timeStamp + ".jpg");
+        final String path = photo.getAbsolutePath();
 
-        currentAdapter.capturePicture(playbackHandle, photo.getAbsolutePath());
+        runOnSdkThread(() -> {
+            if (currentAdapter != null) {
+                currentAdapter.capturePicture(handle, path);
+            }
+        });
         Toast.makeText(getContext(), "回放抓图已保存", Toast.LENGTH_SHORT).show();
     }
 
@@ -520,7 +621,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
             btnFullscreenExit.setVisibility(isFullScreen ? View.VISIBLE : View.GONE);
         }
         if (btnFullscreenFloating != null) {
-            btnFullscreenFloating.setText(isFullScreen ? "退出全屏" : "⛶ 全屏");
+            btnFullscreenFloating.setText(isFullScreen ? "退出全屏" : "全屏");
         }
         if (btnFullscreen != null) {
             btnFullscreen.setText(isFullScreen ? "退出全屏" : "全屏");
@@ -545,13 +646,30 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
     @Override
     public void onDestroyView() {
         super.onDestroyView();
+        searchSeq.incrementAndGet();
+        playbackSeq.incrementAndGet();
         statsHandler.removeCallbacks(statsRunnable);
         if (deviceManager != null) {
             deviceManager.removeOnDeviceChangeListener(deviceChangeListener);
         }
-        stopPlayback();
-        if (currentAdapter != null) {
-            currentAdapter.logout();
+        final int oldHandle = playbackHandle;
+        playbackHandle = -1;
+        isPlaying = false;
+        final BaseDeviceAdapter adapter = currentAdapter;
+        currentAdapter = null;
+        final java.util.concurrent.ExecutorService oldExec;
+        synchronized (this) {
+            oldExec = sdkExecutor;
+            sdkExecutor = null;
+        }
+        if (oldExec != null && !oldExec.isShutdown()) {
+            oldExec.execute(() -> {
+                if (adapter != null) {
+                    if (oldHandle >= 0) adapter.stopPlayback(oldHandle);
+                    adapter.logout();
+                }
+            });
+            oldExec.shutdown();
         }
     }
 }

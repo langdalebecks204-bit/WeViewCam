@@ -261,6 +261,9 @@ public class TimelineBarView extends View {
 
         switch (event.getAction()) {
             case MotionEvent.ACTION_DOWN:
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                }
                 isDragging = true;
                 seekToX(x, w, true);
                 return true;
@@ -272,6 +275,9 @@ public class TimelineBarView extends View {
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
+                if (getParent() != null) {
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                }
                 if (isDragging) {
                     isDragging = false;
                     seekToX(x, w, false);
