@@ -102,4 +102,12 @@ public class SadpCryptoHelperTest {
         assertTrue(hdr.contains("qop=auth"));
         assertTrue(hdr.contains("response=\""));
     }
+
+    @Test
+    public void dahuaInitStatusBitsMatchProtocol() {
+        assertTrue(LanDeviceDiscoveryManager.isDahuaInitActivated((byte) 0x00));
+        assertFalse(LanDeviceDiscoveryManager.isDahuaInitActivated((byte) 0x01));
+        assertTrue(LanDeviceDiscoveryManager.isDahuaInitActivated((byte) 0x02));
+        assertTrue(LanDeviceDiscoveryManager.isDahuaInitActivated((byte) 0x96));
+    }
 }

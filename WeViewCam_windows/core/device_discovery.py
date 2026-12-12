@@ -397,13 +397,23 @@ def discover_dahua(
     found: List[DiscoveredDevice] = []
     try:
         from adapters.dahua.NetSDK.SDK_Callback import fSearchDevicesCBEx
-        from adapters.dahua.NetSDK.SDK_Struct import NET_IN_STARTSERACH_DEVICE, NET_OUT_STARTSERACH_DEVICE
+        from adapters.dahua.NetSDK.SDK_Struct import (
+            DEVICE_NET_INFO_EX2,
+            NET_IN_STARTSERACH_DEVICE,
+            NET_OUT_STARTSERACH_DEVICE,
+        )
 
         @fSearchDevicesCBEx
         def _cb(lSearchHandle, pDevNetInfo, pUserData):
             if not pDevNetInfo:
                 return
-            info = pDevNetInfo.contents.stuDevInfo
+            net_info_ex2 = DEVICE_NET_INFO_EX2()
+            ctypes.memmove(
+                ctypes.byref(net_info_ex2),
+                ctypes.byref(pDevNetInfo.contents),
+                ctypes.sizeof(DEVICE_NET_INFO_EX2),
+            )
+            info = net_info_ex2.stuDevInfo
             ip = bytes(info.szIP).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
             mac = bytes(info.szMac).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
             sn = bytes(info.szSerialNo).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
@@ -412,13 +422,20 @@ def discover_dahua(
                 model = bytes(info.szDeviceType).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
             mask = bytes(info.szSubmask).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip() or "255.255.255.0"
             gw = bytes(info.szGateway).split(b"\x00", 1)[0].decode("utf-8", errors="replace").strip()
-            activated = (int(info.byInitStatus) & 0x01) != 0 or int(info.byInitStatus) == 1
+            # bit0~1: 0=老设备(无需初始化), 1=未初始化账号, 2=已初始化账户
+            init_bits = int(info.byInitStatus) & 0x03
+            activated = init_bits != 1
+            if log_cb:
+                log_cb(
+                    f"[Dahua] 发现 {ip} ({mac}) byInitStatus=0x{int(info.byInitStatus):02x} "
+                    f"init_bits={init_bits} activated={activated}"
+                )
             found.append(
                 DiscoveredDevice(
                     mac=mac,
                     serial_no=sn,
-                    vendor="大华股份",
-                    model=model or "Dahua Device",
+                    vendor="大华/乐橙",
+                    model=model or "Dahua/Imou Device",
                     ip=ip,
                     port=int(info.nPort or 37777),
                     http_port=int(info.nHttpPort or 80),
@@ -428,7 +445,7 @@ def discover_dahua(
                     dhcp=bool(info.bDhcpEn),
                     protocol="dahua",
                     discovered_via="DAHUA",
-                    raw_handle=info,
+                    raw_handle=net_info_ex2,
                 )
             )
 
@@ -579,25 +596,32 @@ def activate_device(
     if not admin_password or len(admin_password) < 8:
         return False, "激活密码至少需要 8 位字符（建议大小写字母+数字）"
 
-    if device.protocol == "dahua" and device.raw_handle is not None and _ensure_dahua_sdk(log_cb):
+    if device.protocol == "dahua" and (device.raw_handle is not None or device.mac) and _ensure_dahua_sdk(log_cb):
         try:
             from adapters.dahua.NetSDK.SDK_Struct import NET_IN_INIT_DEVICE_ACCOUNT, NET_OUT_INIT_DEVICE_ACCOUNT
 
+            raw_info = getattr(device.raw_handle, "stuDevInfo", device.raw_handle)
             in_p = NET_IN_INIT_DEVICE_ACCOUNT()
             in_p.dwSize = ctypes.sizeof(in_p)
-            in_p.szMac = device.raw_handle.szMac
+            if raw_info is not None and getattr(raw_info, "szMac", None):
+                in_p.szMac = raw_info.szMac
+            else:
+                in_p.szMac = (device.mac or "").encode("utf-8")[:39]
             in_p.szUserName = b"admin"
-            in_p.szPwd = admin_password.encode("utf-8")[:63]
-            in_p.byPwdResetWay = device.raw_handle.byPwdResetWay
+            in_p.szPwd = admin_password.encode("utf-8")[:127]
+            in_p.byPwdResetWay = int(getattr(raw_info, "byPwdResetWay", 0) or 0) if raw_info is not None else 0
             out_p = NET_OUT_INIT_DEVICE_ACCOUNT()
             out_p.dwSize = ctypes.sizeof(out_p)
             ok = bool(_DAHUA_NETSDK.InitDevAccount(in_p, out_p, 5000, None))
             if ok:
                 device.activated = True
-                return True, f"大华设备 {device.ip} 激活成功"
-            return False, f"大华激活失败 (err={_DAHUA_NETSDK.GetLastError()})"
+                return True, f"大华/乐橙设备 {device.ip} 激活成功"
+            err = _DAHUA_NETSDK.GetLastError()
+            if log_cb:
+                log_cb(f"[Dahua] InitDevAccount 失败 err={err}")
+            return False, f"大华/乐橙激活失败 (err={err})"
         except Exception as exc:
-            return False, f"大华激活异常: {exc}"
+            return False, f"大华/乐橙激活异常: {exc}"
 
     if device.protocol != "hikvision":
         return False, f"协议 {device.protocol} 暂不支持免登录激活"
@@ -664,20 +688,45 @@ def modify_device_ip(
     mask = (netmask or "255.255.255.0").strip()
     gw = (gateway or "").strip()
 
-    if device.protocol == "dahua" and device.raw_handle is not None and _ensure_dahua_sdk(log_cb):
+    if device.protocol == "dahua" and (device.raw_handle is not None or device.mac) and _ensure_dahua_sdk(log_cb):
         try:
-            from adapters.dahua.NetSDK.SDK_Struct import NET_IN_MODIFY_IP, NET_OUT_MODIFY_IP
+            from adapters.dahua.NetSDK.SDK_Struct import (
+                DEVICE_NET_INFO_EX2,
+                NET_IN_MODIFY_IP,
+                NET_OUT_MODIFY_IP,
+            )
 
             in_m = NET_IN_MODIFY_IP()
             in_m.dwSize = ctypes.sizeof(in_m)
-            in_m.stuDevNetInfo = device.raw_handle
-            in_m.stuDevNetInfo.szIP = new_ip.encode("utf-8")[:63]
-            in_m.stuDevNetInfo.szSubmask = mask.encode("utf-8")[:63]
+            if isinstance(device.raw_handle, DEVICE_NET_INFO_EX2):
+                ctypes.memmove(
+                    ctypes.byref(in_m.stuDevNetInfo),
+                    ctypes.byref(device.raw_handle),
+                    ctypes.sizeof(DEVICE_NET_INFO_EX2),
+                )
+            elif device.raw_handle is not None and hasattr(device.raw_handle, "szMac"):
+                ctypes.memmove(
+                    ctypes.byref(in_m.stuDevNetInfo.stuDevInfo),
+                    ctypes.byref(device.raw_handle),
+                    ctypes.sizeof(in_m.stuDevNetInfo.stuDevInfo),
+                )
+            else:
+                in_m.stuDevNetInfo.stuDevInfo.szMac = (device.mac or "").encode("utf-8")[:39]
+                in_m.stuDevNetInfo.stuDevInfo.nPort = int(device.port or 37777)
+                in_m.stuDevNetInfo.stuDevInfo.nHttpPort = int(device.http_port or 80)
+
+            stu = in_m.stuDevNetInfo.stuDevInfo
+            stu.iIPVersion = 4
+            stu.szIP = new_ip.encode("utf-8")[:63]
+            stu.szSubmask = mask.encode("utf-8")[:63]
             if gw:
-                in_m.stuDevNetInfo.szGateway = gw.encode("utf-8")[:63]
-            in_m.stuDevNetInfo.szUserName = b"admin"
-            in_m.stuDevNetInfo.szPassWord = admin_password.encode("utf-8")[:63]
-            in_m.stuDevNetInfo.bDhcpEn = 0
+                stu.szGateway = gw.encode("utf-8")[:63]
+            stu.szUserName = b"admin"
+            pwd_bytes = (admin_password or "").encode("utf-8")[:63]
+            stu.szPassWord = pwd_bytes
+            stu.bNewWordLen = 1
+            stu.szNewPassWord = pwd_bytes
+            stu.bDhcpEn = 0
             out_m = NET_OUT_MODIFY_IP()
             out_m.dwSize = ctypes.sizeof(out_m)
             ok = bool(_DAHUA_NETSDK.ModifyDeviceEx(in_m, out_m, 5000))
@@ -685,10 +734,14 @@ def modify_device_ip(
                 device.ip = new_ip
                 device.netmask = mask
                 device.gateway = gw
-                return True, f"大华设备改 IP 成功: {new_ip}"
-            return False, f"大华改 IP 失败 (err={_DAHUA_NETSDK.GetLastError()})"
+                device.dhcp = False
+                return True, f"大华/乐橙设备改 IP 成功: {new_ip}"
+            err = _DAHUA_NETSDK.GetLastError()
+            if log_cb:
+                log_cb(f"[Dahua] ModifyDeviceEx 失败 err={err}")
+            return False, f"大华/乐橙改 IP 失败 (err={err})"
         except Exception as exc:
-            return False, f"大华改 IP 异常: {exc}"
+            return False, f"大华/乐橙改 IP 异常: {exc}"
 
     if device.protocol != "hikvision":
         return False, f"协议 {device.protocol} 暂不支持跨网段组播改 IP"
@@ -773,16 +826,169 @@ def modify_device_ip(
     return False, f"修改 {device.ip} IP 失败（SADP: {err_desc or '无响应/加密限制'}；{msg_isapi}）"
 
 
+class _NET_CTRL_RESTORE_DEFAULT(ctypes.Structure):
+    _fields_ = [
+        ("dwSize", ctypes.c_uint32),
+        ("emRestoreType", ctypes.c_int32),
+        ("byReserved", ctypes.c_ubyte * 128),
+    ]
+
+
+def _dahua_factory_reset(
+    device: DiscoveredDevice,
+    admin_password: str,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Tuple[bool, str]:
+    """Factory reset a Dahua / Imou device via NetSDK (RESTOREDEFAULT_EX -> RESTOREDEFAULT) or HTTP CGI fallback."""
+    if _ensure_dahua_sdk(log_cb):
+        try:
+            from adapters.dahua.NetSDK.SDK_Enum import CtrlType, EM_LOGIN_SPAC_CAP_TYPE, EM_RESTORE_TYPE
+            from adapters.dahua.NetSDK.SDK_Struct import (
+                NET_IN_LOGIN_WITH_HIGHLEVEL_SECURITY,
+                NET_OUT_LOGIN_WITH_HIGHLEVEL_SECURITY,
+            )
+
+            in_l = NET_IN_LOGIN_WITH_HIGHLEVEL_SECURITY()
+            in_l.dwSize = ctypes.sizeof(in_l)
+            in_l.szIP = device.ip.encode("utf-8")[:63]
+            in_l.nPort = int(device.port or 37777)
+            in_l.szUserName = b"admin"
+            in_l.szPassword = admin_password.encode("utf-8")[:63]
+            in_l.emSpecCap = EM_LOGIN_SPAC_CAP_TYPE.TCP
+            out_l = NET_OUT_LOGIN_WITH_HIGHLEVEL_SECURITY()
+            out_l.dwSize = ctypes.sizeof(out_l)
+
+            login_id = 0
+            err_msg = ""
+            for _attempt in range(2):
+                login_id, _, err_msg = _DAHUA_NETSDK.LoginWithHighLevelSecurity(in_l, out_l)
+                if login_id:
+                    break
+                time.sleep(0.4)
+            if login_id:
+                try:
+                    # 1. Primary: RESTOREDEFAULT (110) with EM_RESTORE_ALL (0x80000000)
+                    # Proven on Dahua / Imou (e.g. TD1P) to restore network/config defaults.
+                    restore_mask = ctypes.c_uint32(int(EM_RESTORE_TYPE.EM_RESTORE_ALL))
+                    ok = bool(
+                        _DAHUA_NETSDK.ControlDevice(
+                            login_id,
+                            CtrlType.RESTOREDEFAULT,
+                            restore_mask,
+                            10000,
+                        )
+                    )
+                    err = _DAHUA_NETSDK.GetLastError()
+                    if log_cb:
+                        log_cb(f"[Dahua] ControlDevice(RESTOREDEFAULT) ok={ok} err={err}")
+
+                    # 2. Fallback: RESTOREDEFAULT_EX (407)
+                    if not ok:
+                        ex_param = _NET_CTRL_RESTORE_DEFAULT()
+                        ex_param.dwSize = ctypes.sizeof(ex_param)
+                        ex_param.emRestoreType = ctypes.c_int32(int(EM_RESTORE_TYPE.EM_RESTORE_ALL)).value
+                        ok = bool(
+                            _DAHUA_NETSDK.ControlDevice(
+                                login_id,
+                                CtrlType.RESTOREDEFAULT_EX,
+                                ex_param,
+                                10000,
+                            )
+                        )
+                        err = _DAHUA_NETSDK.GetLastError()
+                        if log_cb:
+                            log_cb(f"[Dahua] ControlDevice(RESTOREDEFAULT_EX) ok={ok} err={err}")
+
+                    if ok:
+                        _DAHUA_NETSDK.Logout(login_id)
+                        login_id = 0
+                        time.sleep(1.2)
+                        still_alive = False
+                        try:
+                            with socket.create_connection((device.ip, int(device.port or 37777)), timeout=1.5):
+                                still_alive = True
+                        except Exception:
+                            still_alive = False
+                        if log_cb:
+                            log_cb(f"[Dahua] 首次指令后端口存活探测 still_alive={still_alive}")
+                        if still_alive:
+                            login_id2, _, _ = _DAHUA_NETSDK.LoginWithHighLevelSecurity(in_l, out_l)
+                            if log_cb:
+                                log_cb(f"[Dahua] 二次确认登录 login_id={login_id2}")
+                            if login_id2:
+                                try:
+                                    ok2 = bool(
+                                        _DAHUA_NETSDK.ControlDevice(
+                                            login_id2,
+                                            CtrlType.RESTOREDEFAULT,
+                                            restore_mask,
+                                            10000,
+                                        )
+                                    )
+                                    err2 = _DAHUA_NETSDK.GetLastError()
+                                    if log_cb:
+                                        log_cb(f"[Dahua] 二次 ControlDevice(RESTOREDEFAULT) ok={ok2} err={err2}")
+                                finally:
+                                    try:
+                                        _DAHUA_NETSDK.Logout(login_id2)
+                                    except Exception:
+                                        pass
+                        return (
+                            True,
+                            f"已通过大华 NetSDK 下发恢复出厂指令 ({device.ip})，设备重启后将恢复默认 IP (192.168.1.108)。"
+                            "注：大华/乐橙部分固件远程恢复默认会保留原密码与激活状态，如需清除密码请使用机身复位键。",
+                        )
+                finally:
+                    if login_id:
+                        try:
+                            _DAHUA_NETSDK.Logout(login_id)
+                        except Exception:
+                            pass
+            else:
+                if log_cb:
+                    log_cb(f"[Dahua] 登录 {device.ip}:{device.port} 失败: {err_msg}")
+        except Exception as exc:
+            if log_cb:
+                log_cb(f"[Dahua] NetSDK 恢复出厂异常: {exc}")
+
+    # HTTP Digest CGI fallback
+    cgi_urls = [
+        f"http://{device.ip}:{device.http_port or 80}/cgi-bin/magicBox.cgi?action=resetSystemEx&type=all",
+        f"http://{device.ip}:{device.http_port or 80}/cgi-bin/magicBox.cgi?action=resetSystem",
+    ]
+    last_err = ""
+    for url in cgi_urls:
+        try:
+            mgr = urllib.request.HTTPPasswordMgrWithDefaultRealm()
+            mgr.add_password(None, url, "admin", admin_password)
+            opener = urllib.request.build_opener(urllib.request.HTTPDigestAuthHandler(mgr))
+            req = urllib.request.Request(url, method="GET")
+            with opener.open(req, timeout=5.0) as resp:
+                txt = resp.read().decode("utf-8", errors="replace").strip()
+                if log_cb:
+                    log_cb(f"[Dahua CGI {url}] {resp.status} {txt[:120]}")
+                if resp.status == 200 and "OK" in txt.upper():
+                    return True, f"已向 {device.ip} 下发大华/乐橙恢复出厂指令，请等待 1~2 分钟设备重启后重新扫描"
+        except Exception as exc:
+            last_err = str(exc)
+            if log_cb:
+                log_cb(f"[Dahua CGI {url}] 失败: {exc}")
+
+    return False, f"大华/乐橙恢复出厂失败（请确保设备已改到同网段且密码正确）: {last_err or 'SDK 未返回成功'}"
+
+
 def factory_reset_device(
     device: DiscoveredDevice,
     admin_password: str,
     log_cb: Optional[Callable[[str], None]] = None,
 ) -> Tuple[bool, str]:
-    """Full factory reset via HCNetSDK NET_DVR_RemoteControl(3420) / RestoreConfig (with ISAPI fallback)."""
-    if device.protocol != "hikvision":
-        return False, "当前仅支持海康威视恢复出厂设置"
+    """Full factory reset via Hikvision HCNetSDK/ISAPI or Dahua/Imou NetSDK/CGI."""
     if not device.ip or not admin_password:
         return False, "需要设备 IP（同网段可达）和当前管理员密码"
+    if device.protocol == "dahua":
+        return _dahua_factory_reset(device, admin_password, log_cb=log_cb)
+    if device.protocol != "hikvision":
+        return False, f"协议 {device.protocol} 暂不支持恢复出厂设置"
 
     sdk_dir = os.path.join(_app_base_dir(), "sdk", "hikvision", "win64")
     dll_path = os.path.join(sdk_dir, "HCNetSDK.dll")

@@ -22,6 +22,11 @@ except Exception:
 # 1. Linux X11 initialization MUST happen before importing Qt / SDKs
 if sys.platform.startswith("linux"):
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+    # Force-disable Qt5 Linux AT-SPI accessibility bridge (Ubuntu GNOME exports QT_ACCESSIBILITY=1,
+    # which triggers QAccessibleTable::cellAt(-1, -1) segfaults on QTableWidget double-click)
+    os.environ["QT_ACCESSIBILITY"] = "0"
+    os.environ["QT_LINUX_ACCESSIBILITY_ALWAYS_ON"] = "0"
+    os.environ["NO_AT_BRIDGE"] = "1"
     try:
         libx11 = ctypes.cdll.LoadLibrary("libX11.so.6")
         libx11.XInitThreads()

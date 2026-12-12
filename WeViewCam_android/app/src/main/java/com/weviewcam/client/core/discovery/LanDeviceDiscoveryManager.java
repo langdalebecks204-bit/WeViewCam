@@ -3,10 +3,15 @@ package com.weviewcam.client.core.discovery;
 import android.content.Context;
 import android.net.wifi.WifiManager;
 
+import com.company.NetSDK.CtrlType;
 import com.company.NetSDK.DEVICE_NET_INFO_EX;
+import com.company.NetSDK.EM_LOGIN_SPAC_CAP_TYPE;
 import com.company.NetSDK.INetSDK;
+import com.company.NetSDK.NET_CTRL_RESTORE_DEFAULT;
 import com.company.NetSDK.NET_IN_INIT_DEVICE_ACCOUNT;
+import com.company.NetSDK.NET_IN_LOGIN_WITH_HIGHLEVEL_SECURITY;
 import com.company.NetSDK.NET_OUT_INIT_DEVICE_ACCOUNT;
+import com.company.NetSDK.NET_OUT_LOGIN_WITH_HIGHLEVEL_SECURITY;
 import com.hcnetsdk.jna.HCNetSDKByJNA;
 import com.hcnetsdk.jna.HCNetSDKJNAInstance;
 import com.hikvision.netsdk.HCNetSDK;
@@ -231,9 +236,24 @@ public class LanDeviceDiscoveryManager {
         return list;
     }
 
+    public static boolean isDahuaInitActivated(byte byInitStatus) {
+        int initBits = byInitStatus & 0x03;
+        return initBits != 1;
+    }
+
+    private synchronized boolean ensureDahuaSdk() {
+        try {
+            return com.weviewcam.client.adapters.dahua.DahuaAdapter.initSdkOnce();
+        } catch (Throwable t) {
+            log("[Dahua] SDK 初始化失败: " + t.getMessage());
+            return false;
+        }
+    }
+
     public List<DiscoveredCamera> discoverDahua(int timeoutMs) {
         List<DiscoveredCamera> list = new ArrayList<>();
         try {
+            ensureDahuaSdk();
             long handle = INetSDK.StartSearchDevices(devInfo -> {
                 if (devInfo == null) return;
                 DiscoveredCamera cam = new DiscoveredCamera();
@@ -250,9 +270,12 @@ public class LanDeviceDiscoveryManager {
                 cam.model = decodeCBytes(devInfo.szDetailType);
                 if (cam.model.isEmpty()) cam.model = decodeCBytes(devInfo.szDeviceType);
                 cam.firmware = decodeCBytes(devInfo.szDevSoftVersion);
-                cam.activated = (devInfo.byInitStatus & 0x01) != 0 || (devInfo.byInitStatus == 1);
+                int initBits = devInfo.byInitStatus & 0x03;
+                cam.activated = isDahuaInitActivated(devInfo.byInitStatus);
                 cam.dhcpEnabled = devInfo.bDhcpEn;
                 cam.rawHandle = devInfo;
+                log(String.format(Locale.US, "[Dahua] 发现 %s (%s) byInitStatus=0x%02x initBits=%d activated=%s",
+                        cam.ip, cam.mac, devInfo.byInitStatus & 0xFF, initBits, cam.activated));
                 synchronized (list) {
                     list.add(cam);
                 }
@@ -281,23 +304,30 @@ public class LanDeviceDiscoveryManager {
         }
 
         try {
-            if (cam.protocol == ProtocolType.DAHUA && cam.rawHandle instanceof DEVICE_NET_INFO_EX) {
-                DEVICE_NET_INFO_EX info = (DEVICE_NET_INFO_EX) cam.rawHandle;
+            if (cam.protocol == ProtocolType.DAHUA && (cam.rawHandle instanceof DEVICE_NET_INFO_EX || (cam.mac != null && !cam.mac.isEmpty()))) {
+                ensureDahuaSdk();
+                DEVICE_NET_INFO_EX info = cam.rawHandle instanceof DEVICE_NET_INFO_EX
+                        ? (DEVICE_NET_INFO_EX) cam.rawHandle : null;
                 NET_IN_INIT_DEVICE_ACCOUNT in = new NET_IN_INIT_DEVICE_ACCOUNT();
                 copyToCBytes("admin", in.szUserName);
                 copyToCBytes(adminPassword, in.szPwd);
-                in.szMac = info.szMac;
-                in.byPwdResetWay = info.byPwdResetWay;
+                if (info != null) {
+                    in.szMac = info.szMac;
+                    in.byPwdResetWay = info.byPwdResetWay;
+                } else {
+                    copyToCBytes(cam.mac, in.szMac);
+                    in.byPwdResetWay = 0;
+                }
                 NET_OUT_INIT_DEVICE_ACCOUNT out = new NET_OUT_INIT_DEVICE_ACCOUNT();
                 boolean ok = INetSDK.InitDevAccount(in, out, 5000, null);
                 if (ok) {
                     cam.activated = true;
                     log("[Dahua] 激活成功: " + cam.ip);
-                    return new OperationResult(true, "大华设备激活成功");
+                    return new OperationResult(true, "大华/乐橙设备激活成功");
                 }
                 int err = INetSDK.GetLastError();
                 log("[Dahua] 激活失败: err=" + err);
-                return new OperationResult(false, "大华激活失败 (err=" + err + ")");
+                return new OperationResult(false, "大华/乐橙激活失败 (err=" + err + ")");
             }
 
             // 1. Hikvision SADP encrypted activation (exchangecode RSA-1024 + AES-128-ECB)
@@ -369,25 +399,37 @@ public class LanDeviceDiscoveryManager {
         }
 
         try {
-            if (cam.protocol == ProtocolType.DAHUA && cam.rawHandle instanceof DEVICE_NET_INFO_EX) {
-                DEVICE_NET_INFO_EX info = (DEVICE_NET_INFO_EX) cam.rawHandle;
+            if (cam.protocol == ProtocolType.DAHUA && (cam.rawHandle instanceof DEVICE_NET_INFO_EX || (cam.mac != null && !cam.mac.isEmpty()))) {
+                ensureDahuaSdk();
+                DEVICE_NET_INFO_EX info = cam.rawHandle instanceof DEVICE_NET_INFO_EX
+                        ? (DEVICE_NET_INFO_EX) cam.rawHandle
+                        : new DEVICE_NET_INFO_EX();
+                if (!(cam.rawHandle instanceof DEVICE_NET_INFO_EX)) {
+                    copyToCBytes(cam.mac, info.szMac);
+                    info.nPort = cam.port > 0 ? cam.port : 37777;
+                    info.nHttpPort = cam.httpPort > 0 ? cam.httpPort : 80;
+                }
+                info.iIPVersion = 4;
                 copyToCBytes(targetIp, info.szIP);
                 copyToCBytes(mask, info.szSubmask);
                 if (!gw.isEmpty()) copyToCBytes(gw, info.szGateway);
                 copyToCBytes("admin", info.szUserName);
                 copyToCBytes(pwd, info.szPassWord);
+                info.bNewWordLen = true;
+                copyToCBytes(pwd, info.szNewPassWord);
                 info.bDhcpEn = false;
                 boolean ok = INetSDK.ModifyDevice(info, 5000);
                 if (ok) {
                     cam.ip = targetIp;
                     cam.subnetMask = mask;
                     cam.gateway = gw;
+                    cam.dhcpEnabled = false;
                     log("[Dahua] 改 IP 成功: " + cam.ip);
-                    return new OperationResult(true, "大华设备改 IP 成功: " + cam.ip);
+                    return new OperationResult(true, "大华/乐橙设备改 IP 成功: " + cam.ip);
                 }
                 int err = INetSDK.GetLastError();
                 log("[Dahua] 改 IP 失败: err=" + err);
-                return new OperationResult(false, "大华改 IP 失败 (err=" + err + ")");
+                return new OperationResult(false, "大华/乐橙改 IP 失败 (err=" + err + ")");
             }
 
             // 1. Hikvision SADP update with Base64(MD5(password)) + PWErrorParse
@@ -556,7 +598,11 @@ public class LanDeviceDiscoveryManager {
                 return new OperationResult(false, "恢复出厂失败 (" + lastErr + "；请确保相机与手机在同一网段且密码正确)");
             }
 
-            return new OperationResult(false, "当前协议暂不支持一键恢复出厂（仅海康设备支持）");
+            if (cam.protocol == ProtocolType.DAHUA) {
+                return factoryResetDahua(ethHelper, cam, pwd);
+            }
+
+            return new OperationResult(false, "当前协议暂不支持一键恢复出厂（仅支持海康与大华/乐橙设备）");
         } finally {
             if (boundProcess && ethHelper != null) {
                 ethHelper.bindProcessToEthernet(false);
@@ -900,10 +946,142 @@ public class LanDeviceDiscoveryManager {
         return res;
     }
 
+    private OperationResult factoryResetDahua(EthernetNetworkHelper ethHelper, DiscoveredCamera cam, String pwd) {
+        int sdkPort = cam.port > 0 ? cam.port : 37777;
+        int httpPort = cam.httpPort > 0 ? cam.httpPort : 80;
+        log("[Dahua] 开始恢复出厂: ip=" + cam.ip + " port=" + sdkPort + " http=" + httpPort + " mac=" + cam.mac);
+
+        if (ensureDahuaSdk()) {
+            NET_IN_LOGIN_WITH_HIGHLEVEL_SECURITY stuIn = new NET_IN_LOGIN_WITH_HIGHLEVEL_SECURITY();
+            copyToCBytes(cam.ip, stuIn.szIP);
+            stuIn.nPort = sdkPort;
+            copyToCBytes("admin", stuIn.szUserName);
+            copyToCBytes(pwd, stuIn.szPassword);
+            stuIn.emSpecCap = EM_LOGIN_SPAC_CAP_TYPE.EM_LOGIN_SPEC_CAP_TCP;
+            NET_OUT_LOGIN_WITH_HIGHLEVEL_SECURITY stuOut = new NET_OUT_LOGIN_WITH_HIGHLEVEL_SECURITY();
+
+            long loginHandle = 0;
+            for (int attempt = 1; attempt <= 2; attempt++) {
+                loginHandle = INetSDK.LoginWithHighLevelSecurity(stuIn, stuOut);
+                int lErr = loginHandle == 0 ? INetSDK.GetLastError() : 0;
+                log("[Dahua] Login attempt=" + attempt + " handle=" + loginHandle + " err=" + lErr);
+                if (loginHandle != 0) break;
+                try {
+                    Thread.sleep(400);
+                } catch (InterruptedException ignored) {}
+            }
+
+            if (loginHandle != 0) {
+                try {
+                    boolean ok = INetSDK.ControlDevice(
+                            loginHandle,
+                            CtrlType.SDK_CTRL_RESTOREDEFAULT,
+                            Integer.valueOf(0x80000000),
+                            10000
+                    );
+                    int err = INetSDK.GetLastError();
+                    log("[Dahua] ControlDevice(RESTOREDEFAULT, 0x80000000) ok=" + ok + " err=" + err);
+
+                    if (!ok) {
+                        NET_CTRL_RESTORE_DEFAULT exParam = new NET_CTRL_RESTORE_DEFAULT();
+                        exParam.szCfgNames = "All";
+                        ok = INetSDK.ControlDevice(
+                                loginHandle,
+                                CtrlType.SDK_CTRL_RESTOREDEFAULT_EX,
+                                exParam,
+                                10000
+                        );
+                        err = INetSDK.GetLastError();
+                        log("[Dahua] ControlDevice(RESTOREDEFAULT_EX) ok=" + ok + " err=" + err);
+                    }
+
+                    INetSDK.Logout(loginHandle);
+                    loginHandle = 0;
+
+                    if (ok) {
+                        try {
+                            Thread.sleep(1200);
+                        } catch (InterruptedException ignored) {}
+                        boolean stillAlive = isTcpReachable(ethHelper, cam.ip, sdkPort, 1500);
+                        log("[Dahua] 首次指令后端口存活探测 stillAlive=" + stillAlive);
+                        if (stillAlive) {
+                            long loginHandle2 = INetSDK.LoginWithHighLevelSecurity(stuIn, stuOut);
+                            log("[Dahua] 二次确认登录 handle=" + loginHandle2);
+                            if (loginHandle2 != 0) {
+                                try {
+                                    boolean ok2 = INetSDK.ControlDevice(
+                                            loginHandle2,
+                                            CtrlType.SDK_CTRL_RESTOREDEFAULT,
+                                            Integer.valueOf(0x80000000),
+                                            10000
+                                    );
+                                    int err2 = INetSDK.GetLastError();
+                                    log("[Dahua] 二次 ControlDevice(RESTOREDEFAULT) ok=" + ok2 + " err=" + err2);
+                                } finally {
+                                    INetSDK.Logout(loginHandle2);
+                                }
+                            }
+                        }
+                        return new OperationResult(
+                                true,
+                                "已通过大华 NetSDK 下发恢复出厂指令 (" + cam.ip + ")，设备重启后将恢复默认 IP (192.168.1.108)。"
+                                        + "注：大华/乐橙部分固件远程恢复默认会保留原密码与激活状态，如需清除密码请使用机身复位键。"
+                        );
+                    }
+                } finally {
+                    if (loginHandle != 0) {
+                        try {
+                            INetSDK.Logout(loginHandle);
+                        } catch (Throwable ignored) {}
+                    }
+                }
+            }
+        }
+
+        String[] cgiPaths = new String[]{
+                "/cgi-bin/magicBox.cgi?action=resetSystemEx&type=all",
+                "/cgi-bin/magicBox.cgi?action=resetSystem"
+        };
+        String lastErr = "";
+        for (String path : cgiPaths) {
+            OperationResult cgiRes = httpDigestRequest(ethHelper, cam.ip, httpPort, "GET", path, null, "admin", pwd);
+            log("[Dahua CGI " + path + "] ok=" + cgiRes.success + " msg=" + cgiRes.message);
+            if (cgiRes.success) {
+                return new OperationResult(true, "已向 " + cam.ip + " 下发大华/乐橙恢复出厂指令，请等待 1~2 分钟设备重启后重新扫描");
+            }
+            lastErr = cgiRes.message;
+        }
+        return new OperationResult(false, "大华/乐橙恢复出厂失败（请确保设备已改到同网段且密码正确）: " + lastErr);
+    }
+
+    private boolean isTcpReachable(EthernetNetworkHelper ethHelper, String ip, int port, int timeoutMs) {
+        try (java.net.Socket s = (ethHelper != null && ethHelper.getEthernetNetwork() != null)
+                ? ethHelper.getEthernetNetwork().getSocketFactory().createSocket()
+                : new java.net.Socket()) {
+            s.connect(new InetSocketAddress(ip, port), timeoutMs);
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private OperationResult isapiPut(
             EthernetNetworkHelper ethHelper,
             String ip,
             int httpPort,
+            String path,
+            String body,
+            String user,
+            String pass
+    ) {
+        return httpDigestRequest(ethHelper, ip, httpPort, "PUT", path, body, user, pass);
+    }
+
+    private OperationResult httpDigestRequest(
+            EthernetNetworkHelper ethHelper,
+            String ip,
+            int httpPort,
+            String method,
             String path,
             String body,
             String user,
@@ -914,38 +1092,50 @@ public class LanDeviceDiscoveryManager {
             String basicAuth = "Basic " + SadpCryptoHelper.base64Encode((user + ":" + pass).getBytes(StandardCharsets.UTF_8));
             HttpURLConnection conn = openIsapiConnection(ethHelper, url);
             try {
-                conn.setRequestMethod("PUT");
+                conn.setRequestMethod(method);
                 conn.setConnectTimeout(3000);
                 conn.setReadTimeout(4000);
-                conn.setDoOutput(true);
                 conn.setRequestProperty("Authorization", basicAuth);
-                conn.setRequestProperty("Content-Type", "application/xml");
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(body.getBytes(StandardCharsets.UTF_8));
+                if (body != null) {
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/xml");
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write(body.getBytes(StandardCharsets.UTF_8));
+                    }
                 }
                 int code = conn.getResponseCode();
                 if (code >= 200 && code < 300) {
+                    String respTxt = readHttpBody(conn);
+                    if ("GET".equals(method) && !respTxt.toUpperCase(Locale.US).contains("OK")) {
+                        return new OperationResult(false, "HTTP " + code + " (" + respTxt + ")");
+                    }
                     return new OperationResult(true, "HTTP " + code);
                 }
                 if (code == 401) {
                     String wwwAuth = conn.getHeaderField("WWW-Authenticate");
                     if (wwwAuth != null && wwwAuth.toLowerCase(Locale.US).contains("digest")) {
                         conn.disconnect();
-                        String digestAuth = SadpCryptoHelper.buildDigestAuthHeader(wwwAuth, "PUT", path, user, pass);
+                        String digestAuth = SadpCryptoHelper.buildDigestAuthHeader(wwwAuth, method, path, user, pass);
                         if (digestAuth != null) {
                             HttpURLConnection conn2 = openIsapiConnection(ethHelper, url);
                             try {
-                                conn2.setRequestMethod("PUT");
+                                conn2.setRequestMethod(method);
                                 conn2.setConnectTimeout(3000);
                                 conn2.setReadTimeout(4000);
-                                conn2.setDoOutput(true);
                                 conn2.setRequestProperty("Authorization", digestAuth);
-                                conn2.setRequestProperty("Content-Type", "application/xml");
-                                try (OutputStream os2 = conn2.getOutputStream()) {
-                                    os2.write(body.getBytes(StandardCharsets.UTF_8));
+                                if (body != null) {
+                                    conn2.setDoOutput(true);
+                                    conn2.setRequestProperty("Content-Type", "application/xml");
+                                    try (OutputStream os2 = conn2.getOutputStream()) {
+                                        os2.write(body.getBytes(StandardCharsets.UTF_8));
+                                    }
                                 }
                                 int code2 = conn2.getResponseCode();
                                 if (code2 >= 200 && code2 < 300) {
+                                    String respTxt2 = readHttpBody(conn2);
+                                    if ("GET".equals(method) && !respTxt2.toUpperCase(Locale.US).contains("OK")) {
+                                        return new OperationResult(false, "HTTP " + code2 + " (" + respTxt2 + ")");
+                                    }
                                     return new OperationResult(true, "HTTP " + code2);
                                 }
                                 return new OperationResult(false, "HTTP " + code2);
@@ -961,6 +1151,17 @@ public class LanDeviceDiscoveryManager {
             }
         } catch (Throwable t) {
             return new OperationResult(false, t.getMessage() != null ? t.getMessage() : t.getClass().getSimpleName());
+        }
+    }
+
+    private String readHttpBody(HttpURLConnection conn) {
+        try (InputStream is = conn.getInputStream()) {
+            if (is == null) return "";
+            byte[] buf = new byte[1024];
+            int n = is.read(buf);
+            return n > 0 ? new String(buf, 0, n, StandardCharsets.UTF_8).trim() : "";
+        } catch (Throwable ignored) {
+            return "";
         }
     }
 

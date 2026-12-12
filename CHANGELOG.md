@@ -4,6 +4,18 @@
 
 ---
 
+## [Windows / Ubuntu v26.12.004 & Android v26.12.005] - 2026-12-09
+
+1. **大华 / 乐橙（Dahua / Imou）局域网发现与配置修复（全端同步）**：
+   - 修复 `discover_dahua` / `discoverDahua` 中 `byInitStatus` 激活状态位判定反转问题（`0`/`2` 已激活、`1` 未激活）；
+   - 桌面端完整拷贝 `DEVICE_NET_INFO_EX2` 结构体避免 `ModifyDeviceEx` 改 IP 类型不匹配，三端统一填充 `bNewWordLen` / `szNewPassWord`；
+   - 新增桌面端 `_dahua_factory_reset` 与 Android 端 `factoryResetDahua`，通过 NetSDK `RESTOREDEFAULT` + 端口存活探测二次确认（兼容乐橙 TD1P 等固件一次点击重启重置）并支持 HTTP Digest CGI（`magicBox.cgi`）回退；
+   - Android 端补充 `ensureDahuaSdk()` 按需初始化与 MAC 兜底激活/改 IP 支持。
+2. **Ubuntu 桌面端发现弹窗稳定性与布局优化**：
+   - 强制禁用 Qt5 Linux 无障碍桥接，将 `DeviceDiscoveryDialog` 设备列表替换为扁平 `QTreeWidget` + 异步双击弹窗，彻底消除 Ubuntu 24.04 双击段错误并优化默认列宽。
+
+---
+
 ## [Windows / Ubuntu v26.12.003 & Android v26.12.004] - 2026-12-08
 
 本次更新同步升级 **Windows / Ubuntu / Android** 三端至 Stitch Surveillance Command System 暗色指挥中心视觉体系，并修复桌面端按钮高度与通道管理列表行高对齐问题。

@@ -7,6 +7,8 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 export CRYPTOGRAPHY_OPENSSL_NO_LEGACY=1
+export QT_ACCESSIBILITY=0
+export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=0
 
 # 1. 搜寻并配置海康威视 Linux 64位 SDK 库文件目录
 HIK_SDK_DIR=""

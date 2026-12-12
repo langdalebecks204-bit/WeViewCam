@@ -87,7 +87,7 @@ public class DahuaAdapter extends BaseDeviceAdapter {
         initSdkOnce();
     }
 
-    private static synchronized void initSdkOnce() {
+    public static synchronized boolean initSdkOnce() {
         if (!isSdkInitialized) {
             AppLogger.i(MODULE, "[SDK_INIT 1] 进入 initSdkOnce，准备初始化大华 SDK...");
             try {
@@ -154,6 +154,7 @@ public class DahuaAdapter extends BaseDeviceAdapter {
                 isSdkInitialized = false;
             }
         }
+        return isSdkInitialized;
     }
 
     @Override

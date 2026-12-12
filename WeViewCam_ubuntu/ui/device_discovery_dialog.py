@@ -8,8 +8,9 @@ import json
 import uuid
 from typing import List
 
-from PyQt5.QtCore import Qt, QThread, pyqtSignal
+from PyQt5.QtCore import QSize, Qt, QThread, QTimer, pyqtSignal
 from PyQt5.QtWidgets import (
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -24,9 +25,9 @@ from PyQt5.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSplitter,
-    QTableWidget,
-    QTableWidgetItem,
     QTextEdit,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -66,7 +67,7 @@ class DeviceDiscoveryDialog(QDialog):
         self._devices: List[DiscoveredDevice] = []
         self._scan_worker = None
         self.setWindowTitle("局域网设备发现、激活、改 IP 与 NVR 挂载 (测试中)")
-        self.resize(1240, 740)
+        self.resize(1320, 740)
         self._init_ui()
         self._refresh_nics()
 
@@ -126,21 +127,43 @@ class DeviceDiscoveryDialog(QDialog):
         left_widget = QWidget(splitter)
         left_layout = QVBoxLayout(left_widget)
         left_layout.setContentsMargins(0, 0, 4, 0)
-        self.table = QTableWidget(0, 9, self)
-        self.table.setHorizontalHeaderLabels(
-            ["选择", "来源/协议", "IP:端口", "子网掩码", "网关", "型号", "MAC", "激活状态", "单台操作"]
+        self.table = QTreeWidget(self)
+        self.table.setColumnCount(9)
+        self.table.setHeaderLabels(
+            ["选择", "来源/协议", "IP:端口", "子网掩码", "网关", "型号", "MAC", "状态", "操作"]
         )
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.table.horizontalHeader().setSectionResizeMode(8, QHeaderView.ResizeToContents)
-        self.table.verticalHeader().setDefaultSectionSize(38)
-        self.table.cellDoubleClicked.connect(self._on_row_double_clicked)
+        self.table.setRootIsDecorated(False)
+        self.table.setItemsExpandable(False)
+        self.table.setAllColumnsShowFocus(True)
+        self.table.setUniformRowHeights(True)
+        header = self.table.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.Interactive)
+        header.setSectionResizeMode(2, QHeaderView.Interactive)
+        header.setSectionResizeMode(3, QHeaderView.Interactive)
+        header.setSectionResizeMode(4, QHeaderView.Interactive)
+        header.setSectionResizeMode(5, QHeaderView.Stretch)
+        header.setSectionResizeMode(6, QHeaderView.Interactive)
+        header.setSectionResizeMode(7, QHeaderView.Fixed)
+        header.setSectionResizeMode(8, QHeaderView.Fixed)
+        self.table.setColumnWidth(0, 36)
+        self.table.setColumnWidth(1, 86)
+        self.table.setColumnWidth(2, 124)
+        self.table.setColumnWidth(3, 96)
+        self.table.setColumnWidth(4, 96)
+        self.table.setColumnWidth(6, 118)
+        self.table.setColumnWidth(7, 56)
+        self.table.setColumnWidth(8, 166)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.itemDoubleClicked.connect(self._on_item_double_clicked)
         left_layout.addWidget(self.table)
         splitter.addWidget(left_widget)
 
         # Right: Settings & Logs
         right_widget = QWidget(splitter)
-        right_widget.setMinimumWidth(360)
+        right_widget.setMinimumWidth(340)
         right_layout = QVBoxLayout(right_widget)
         right_layout.setContentsMargins(4, 0, 0, 0)
 
@@ -247,8 +270,9 @@ class DeviceDiscoveryDialog(QDialog):
         right_layout.addWidget(log_group, 1)
 
         splitter.addWidget(right_widget)
-        splitter.setStretchFactor(0, 7)
-        splitter.setStretchFactor(1, 4)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([940, 350])
         layout.addWidget(splitter, 1)
 
         self._populate_nvrs()
@@ -308,30 +332,34 @@ class DeviceDiscoveryDialog(QDialog):
 
     def _set_all_checked(self, checked: bool):
         state = Qt.Checked if checked else Qt.Unchecked
-        for r in range(self.table.rowCount()):
-            it = self.table.item(r, 0)
+        for r in range(self.table.topLevelItemCount()):
+            it = self.table.topLevelItem(r)
             if it:
-                it.setCheckState(state)
+                it.setCheckState(0, state)
 
     def _refresh_table(self):
         items = self._visible_devices()
-        self.table.setRowCount(0)
+        self._visible_items = list(items)
+        self.table.setUpdatesEnabled(False)
+        try:
+            self.table.clearSelection()
+            self.table.clear()
+        finally:
+            self.table.setUpdatesEnabled(True)
         for row_idx, dev in enumerate(items):
-            self.table.insertRow(row_idx)
-            chk_item = QTableWidgetItem()
-            chk_item.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled)
-            chk_item.setCheckState(Qt.Unchecked)
-            chk_item.setData(Qt.UserRole, dev)
-            self.table.setItem(row_idx, 0, chk_item)
-            self.table.setItem(row_idx, 1, QTableWidgetItem(f"{dev.discovered_via} ({dev.protocol})"))
-            self.table.setItem(row_idx, 2, QTableWidgetItem(f"{dev.ip}:{dev.port}"))
-            self.table.setItem(row_idx, 3, QTableWidgetItem(dev.netmask))
-            self.table.setItem(row_idx, 4, QTableWidgetItem(dev.gateway))
-            self.table.setItem(row_idx, 5, QTableWidgetItem(dev.model))
-            self.table.setItem(row_idx, 6, QTableWidgetItem(dev.mac))
-            st_item = QTableWidgetItem("已激活" if dev.activated else "未激活")
-            st_item.setForeground(Qt.green if dev.activated else Qt.yellow)
-            self.table.setItem(row_idx, 7, st_item)
+            row_item = QTreeWidgetItem(self.table)
+            row_item.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable)
+            row_item.setCheckState(0, Qt.Unchecked)
+            row_item.setData(0, Qt.UserRole, dev)
+            row_item.setText(1, f"{dev.discovered_via} ({dev.protocol})")
+            row_item.setText(2, f"{dev.ip}:{dev.port}")
+            row_item.setText(3, dev.netmask or "")
+            row_item.setText(4, dev.gateway or "")
+            row_item.setText(5, dev.model or "")
+            row_item.setText(6, dev.mac or "")
+            row_item.setText(7, "已激活" if dev.activated else "未激活")
+            row_item.setForeground(7, Qt.green if dev.activated else Qt.yellow)
+            row_item.setSizeHint(0, QSize(0, 34))
 
             op_widget = QWidget()
             op_layout = QHBoxLayout(op_widget)
@@ -341,32 +369,36 @@ class DeviceDiscoveryDialog(QDialog):
             btn_style = "padding: 1px 6px; font-size: 12px;"
             btn_act = QPushButton("激活")
             btn_act.setFixedHeight(24)
-            btn_act.setMinimumWidth(42)
+            btn_act.setMinimumWidth(38)
             btn_act.setStyleSheet(btn_style)
             btn_act.setEnabled(not dev.activated)
             btn_act.clicked.connect(lambda _=False, c=dev: self._activate_single(c))
             btn_ip = QPushButton("改IP")
             btn_ip.setFixedHeight(24)
-            btn_ip.setMinimumWidth(42)
+            btn_ip.setMinimumWidth(38)
             btn_ip.setStyleSheet(btn_style)
             btn_ip.clicked.connect(lambda _=False, c=dev: self._modify_single_ip(c))
             btn_rst = QPushButton("恢复出厂")
             btn_rst.setFixedHeight(24)
-            btn_rst.setMinimumWidth(64)
+            btn_rst.setMinimumWidth(60)
             btn_rst.setStyleSheet(btn_style)
             btn_rst.clicked.connect(lambda _=False, c=dev: self._factory_reset_single(c))
             op_layout.addWidget(btn_act)
             op_layout.addWidget(btn_ip)
             op_layout.addWidget(btn_rst)
-            self.table.setRowHeight(row_idx, 34)
-            self.table.setCellWidget(row_idx, 8, op_widget)
+            self.table.setItemWidget(row_item, 8, op_widget)
 
-    def _on_row_double_clicked(self, row: int, _col: int):
-        it = self.table.item(row, 0)
-        if it:
-            dev = it.data(Qt.UserRole)
-            if dev:
-                self._modify_single_ip(dev)
+    def _on_item_double_clicked(self, item: QTreeWidgetItem, _col: int):
+        if item is None:
+            return
+        row = self.table.indexOfTopLevelItem(item)
+        dev = None
+        if hasattr(self, "_visible_items") and 0 <= row < len(self._visible_items):
+            dev = self._visible_items[row]
+        if dev is None:
+            dev = item.data(0, Qt.UserRole)
+        if dev is not None:
+            QTimer.singleShot(0, lambda d=dev: self._modify_single_ip(d))
 
     def _activate_single(self, dev: DiscoveredDevice):
         pwd = self.edt_pwd.text()
@@ -420,7 +452,7 @@ class DeviceDiscoveryDialog(QDialog):
         reply = QMessageBox.question(
             self,
             "确认恢复出厂",
-            f"确定要将 {dev.ip} ({dev.mac}) 恢复出厂设置吗？\n恢复后设备将重启并重置为未激活状态（默认 IP 192.168.1.64）。",
+            f"确定要将 {dev.ip} ({dev.mac}) 恢复出厂设置吗？\n恢复后设备将重启并重置为未激活状态（海康默认 IP 192.168.1.64 / 大华乐橙默认 IP 192.168.1.108）。",
             QMessageBox.Yes | QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
@@ -431,10 +463,10 @@ class DeviceDiscoveryDialog(QDialog):
 
     def _selected_devices(self) -> List[DiscoveredDevice]:
         sel: List[DiscoveredDevice] = []
-        for r in range(self.table.rowCount()):
-            it = self.table.item(r, 0)
-            if it and it.checkState() == Qt.Checked:
-                dev = it.data(Qt.UserRole)
+        for r in range(self.table.topLevelItemCount()):
+            it = self.table.topLevelItem(r)
+            if it and it.checkState(0) == Qt.Checked:
+                dev = self._visible_items[r] if hasattr(self, "_visible_items") and r < len(self._visible_items) else it.data(0, Qt.UserRole)
                 if dev:
                     sel.append(dev)
         return sel

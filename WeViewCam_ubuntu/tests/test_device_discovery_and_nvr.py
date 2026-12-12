@@ -161,37 +161,96 @@ def test_hikvision_nvr_zero_ip_slots_and_err11_mode_fallback():
     assert drv.sdk_lib.hcnetsdk.saved_cfg.struStreamMode[4].uGetStream.struChanInfo.byIPID == 5
 
 
-def test_sadp_exchangecode_encrypted_activate_roundtrip(monkeypatch):
-    import base64
-    from cryptography.hazmat.primitives import serialization
-    from cryptography.hazmat.primitives.asymmetric import padding as asym_padding
-    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from core import device_discovery as dd
+def test_dahua_activate_modify_ip_and_factory_reset(monkeypatch):
+    import core.device_discovery as dd
+    from adapters.dahua.NetSDK.SDK_Enum import CtrlType, EM_RESTORE_TYPE
+    from adapters.dahua.NetSDK.SDK_Struct import DEVICE_NET_INFO_EX2
 
-    session_key = b"1234567890abcdef"
-    captured = {}
+    class FakeDahuaSdk:
+        def __init__(self):
+            self.init_calls = []
+            self.modify_calls = []
+            self.ctrl_calls = []
+            self.logged_out = []
 
-    def fake_send(xml, timeout=3.5, nic_ips=None, log_cb=None, match_uuid=None):
-        uid = dd._extract_xml_tag(xml, "Uuid")
-        if "<Types>exchangecode</Types>" in xml:
-            pub_der = base64.b64decode(dd._extract_xml_tag(xml, "Code"))
-            pub_key = serialization.load_der_public_key(pub_der)
-            enc_key = pub_key.encrypt(session_key, asym_padding.PKCS1v15())
-            return (
-                f"<ProbeMatch><Uuid>{uid}</Uuid><Types>exchangecode</Types>"
-                f"<Result>success</Result><Code>{base64.b64encode(enc_key).decode()}</Code></ProbeMatch>"
+        def InitDevAccount(self, in_p, out_p, timeout, local_ip):
+            self.init_calls.append(
+                (
+                    bytes(in_p.szMac).split(b"\x00", 1)[0],
+                    bytes(in_p.szUserName).split(b"\x00", 1)[0],
+                    bytes(in_p.szPwd).split(b"\x00", 1)[0],
+                )
             )
-        if "<Types>activate</Types>" in xml:
-            enc_pwd = base64.b64decode(dd._extract_xml_tag(xml, "Password"))
-            dec = Cipher(algorithms.AES(session_key), modes.ECB()).decryptor()
-            captured["plain"] = dec.update(enc_pwd) + dec.finalize()
-            return f"<ProbeMatch><Uuid>{uid}</Uuid><Types>activate</Types><Result>success</Result></ProbeMatch>"
-        return None
+            return 1
 
-    monkeypatch.setattr(dd, "_send_sadp_command", fake_send)
-    cam = DiscoveredDevice(ip="192.168.1.64", mac="28-57-be-26-4e-4f", protocol="hikvision", activated=False)
-    ok, msg = dd.activate_device(cam, "Abc12345")
+        def ModifyDeviceEx(self, in_m, out_m, timeout):
+            stu = in_m.stuDevNetInfo.stuDevInfo
+            self.modify_calls.append(
+                (
+                    bytes(stu.szIP).split(b"\x00", 1)[0],
+                    bytes(stu.szSubmask).split(b"\x00", 1)[0],
+                    bytes(stu.szGateway).split(b"\x00", 1)[0],
+                    int(stu.bNewWordLen),
+                    bytes(stu.szNewPassWord).split(b"\x00", 1)[0],
+                    int(stu.bDhcpEn),
+                )
+            )
+            return 1
+
+        def LoginWithHighLevelSecurity(self, in_l, out_l):
+            return 42, None, ""
+
+        def ControlDevice(self, login_id, ctrl_type, param, waittime):
+            val = int(param.emRestoreType) if hasattr(param, "emRestoreType") else int(param.value)
+            self.ctrl_calls.append((login_id, int(ctrl_type), val))
+            return 1
+
+        def Logout(self, login_id):
+            self.logged_out.append(login_id)
+            return 1
+
+        def GetLastError(self):
+            return 0
+
+    fake_sdk = FakeDahuaSdk()
+    monkeypatch.setattr(dd, "_ensure_dahua_sdk", lambda log_cb=None: True)
+    monkeypatch.setattr(dd, "_DAHUA_NETSDK", fake_sdk)
+    # Simulate CGI unreachable so NetSDK fallback path is exercised in unit test
+    import urllib.request
+    monkeypatch.setattr(
+        urllib.request,
+        "build_opener",
+        lambda *a, **kw: type("Opener", (), {"open": lambda *oa, **okw: (_ for _ in ()).throw(OSError("no http"))})(),
+    )
+
+    raw_ex2 = DEVICE_NET_INFO_EX2()
+    raw_ex2.stuDevInfo.szMac = b"3C:EF:8C:11:22:33"
+    raw_ex2.stuDevInfo.byInitStatus = 1  # uninitialized
+
+    dev = DiscoveredDevice(
+        mac="3C:EF:8C:11:22:33",
+        ip="192.168.1.108",
+        port=37777,
+        http_port=80,
+        activated=False,
+        protocol="dahua",
+        discovered_via="DAHUA",
+        raw_handle=raw_ex2,
+    )
+
+    ok, msg = dd.activate_device(dev, "Admin@12345")
     assert ok is True, msg
-    assert cam.activated is True
-    assert len(captured["plain"]) == 32
-    assert captured["plain"][:16] == session_key
+    assert dev.activated is True
+    assert fake_sdk.init_calls == [(b"3C:EF:8C:11:22:33", b"admin", b"Admin@12345")]
+
+    ok, msg = dd.modify_device_ip(dev, "192.168.1.120", "255.255.255.0", "192.168.1.1", "Admin@12345")
+    assert ok is True, msg
+    assert dev.ip == "192.168.1.120"
+    assert fake_sdk.modify_calls == [(b"192.168.1.120", b"255.255.255.0", b"192.168.1.1", 1, b"Admin@12345", 0)]
+
+    ok, msg = dd.factory_reset_device(dev, "Admin@12345")
+    assert ok is True, msg
+    assert fake_sdk.ctrl_calls == [
+        (42, int(CtrlType.RESTOREDEFAULT), int(EM_RESTORE_TYPE.EM_RESTORE_ALL)),
+    ]
+    assert fake_sdk.logged_out == [42]
