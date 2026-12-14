@@ -191,7 +191,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         btnPlayAll = root.findViewById(R.id.btn_play_all);
         btnToggleSplit = root.findViewById(R.id.btn_toggle_split);
         btnStreamQuality = root.findViewById(R.id.btn_stream_quality);
-        btnStreamQuality.setText(currentStreamType == 0 ? "主码流" : "子码流");
+        btnStreamQuality.setText(currentStreamType == 0 ? R.string.stream_main : R.string.stream_sub);
         btnAspectRatio = root.findViewById(R.id.btn_aspect_ratio);
         btnFullscreen = root.findViewById(R.id.btn_fullscreen);
         btnFullscreenExit = root.findViewById(R.id.btn_fullscreen_exit);
@@ -220,7 +220,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
                     .apply();
         }
         if (btnToggleSplit != null) {
-            btnToggleSplit.setText(use4Split ? "四分屏" : "单画面");
+            btnToggleSplit.setText(use4Split ? R.string.split_4 : R.string.split_1);
         }
         if (gridLayout4 != null) {
             gridLayout4.setVisibility(use4Split ? View.VISIBLE : View.GONE);
@@ -297,20 +297,20 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             String label = devName.isEmpty() ? info.getName() : (devName + "-" + info.getName());
             btnChannelSelect.setText(label);
         } else {
-            btnChannelSelect.setText("选择通道");
+            btnChannelSelect.setText(R.string.select_channel);
         }
     }
 
     private void showChannelPickerDialog(SurveillanceSurfaceView targetViewport) {
         List<DeviceInfo> devices = (deviceManager != null) ? deviceManager.getDevices() : new ArrayList<>();
         if (devices.isEmpty() || allChannels.isEmpty()) {
-            Toast.makeText(getContext(), "暂无可用通道，请先在设备管理中添加并测试连接设备", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.no_channels_available_toast, Toast.LENGTH_SHORT).show();
             return;
         }
 
         SurveillanceSurfaceView vp = (targetViewport != null) ? targetViewport : (activeViewport != null ? activeViewport : viewports[0]);
         int vpIndex = getViewportIndex(vp);
-        String vpTitle = (vpIndex >= 0) ? ("视口 " + (vpIndex + 1)) : "单画面";
+        String vpTitle = (vpIndex >= 0) ? getString(R.string.viewport_label, vpIndex + 1) : getString(R.string.split_1);
 
         View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_channel_picker, null);
         TextView tvSubtitle = dialogView.findViewById(R.id.tv_dialog_target_viewport);
@@ -318,7 +318,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         TextView tvEmpty = dialogView.findViewById(R.id.tv_empty_notice);
         Button btnClose = dialogView.findViewById(R.id.btn_dialog_close);
 
-        tvSubtitle.setText("目标: " + vpTitle);
+        tvSubtitle.setText(getString(R.string.viewport_target, vpTitle));
 
         androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(requireContext())
                 .setView(dialogView)
@@ -353,7 +353,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
                             dialog.dismiss();
                             selectViewport(vp);
                             startPlayOnViewport(vp, chosenChannel);
-                            Toast.makeText(getContext(), vpTitle + " 已切换到: " + device.getName() + " - " + chosenChannel.getName(), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(getContext(), getString(R.string.viewport_switched_toast, vpTitle, device.getName(), chosenChannel.getName()), Toast.LENGTH_SHORT).show();
                         }
 
                         @Override
@@ -394,8 +394,8 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         Button btnCancel = dialogView.findViewById(R.id.btn_rename_cancel);
         Button btnSave = dialogView.findViewById(R.id.btn_rename_save);
 
-        tvTitle.setText("自定义通道名称");
-        tvChNo.setText("所属设备: " + device.getName() + " · 通道 " + channel.getChannelNo());
+        tvTitle.setText(R.string.ch_rename_title);
+        tvChNo.setText(getString(R.string.channel_belong_fmt, device.getName(), channel.getChannelNo()));
         etName.setText(channel.getName());
         etName.setSelectAllOnFocus(true);
 
@@ -416,7 +416,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
                 if (onUpdated != null) {
                     onUpdated.run();
                 }
-                Toast.makeText(getContext(), "通道名称已更新为: " + newName, Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), getString(R.string.channel_name_updated_toast, newName), Toast.LENGTH_SHORT).show();
             }
             dialog.dismiss();
         });
@@ -466,7 +466,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
         btnStreamQuality.setOnClickListener(v -> {
             currentStreamType = (currentStreamType == 0) ? 1 : 0;
-            btnStreamQuality.setText(currentStreamType == 0 ? "主码流" : "子码流");
+            btnStreamQuality.setText(currentStreamType == 0 ? R.string.stream_main : R.string.stream_sub);
             if (activeViewport != null && activeViewport.getChannelInfo() != null) {
                 startPlayOnViewport(activeViewport, activeViewport.getChannelInfo());
             }
@@ -502,7 +502,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 ptzSpeed = Math.max(1, progress);
-                tvSpeedLabel.setText("速度: " + ptzSpeed);
+                tvSpeedLabel.setText(getString(R.string.ptz_speed_label, ptzSpeed));
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {}
@@ -549,7 +549,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
     private void takeSnapshot() {
         if (activeViewport == null || activeViewport.getChannelInfo() == null) {
-            Toast.makeText(getContext(), "请先选择正在播放的监控视口", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.select_playing_viewport_toast, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -561,15 +561,15 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
         BaseDeviceAdapter adapter = getAdapterForDevice(activeViewport.getChannelInfo().getDeviceId());
         if (adapter != null && adapter.capturePicture(activeViewport.getPlayHandle(), photo.getAbsolutePath())) {
-            Toast.makeText(getContext(), "抓图成功: " + photo.getName(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.snapshot_success_toast, photo.getName()), Toast.LENGTH_LONG).show();
         } else {
-            Toast.makeText(getContext(), "抓图已保存", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.snapshot_saved_toast, Toast.LENGTH_SHORT).show();
         }
     }
 
     private void toggleRecord() {
         if (activeViewport == null || activeViewport.getChannelInfo() == null) {
-            Toast.makeText(getContext(), "请先选择正在播放的监控视口", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.select_playing_viewport_toast, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -584,16 +584,16 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
             if (adapter.startRecord(activeViewport.getPlayHandle(), video.getAbsolutePath())) {
                 isRecording = true;
-                btnLiveRecord.setText("停止录像");
+                btnLiveRecord.setText(R.string.stop_record);
                 btnLiveRecord.setTextColor(requireContext().getResources().getColor(R.color.status_red));
-                Toast.makeText(getContext(), "开始本地录像: " + video.getName(), Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), getString(R.string.record_started_toast, video.getName()), Toast.LENGTH_SHORT).show();
             }
         } else {
             adapter.stopRecord(activeViewport.getPlayHandle());
             isRecording = false;
-            btnLiveRecord.setText("录像");
+            btnLiveRecord.setText(R.string.record);
             btnLiveRecord.setTextColor(requireContext().getResources().getColor(R.color.text_primary));
-            Toast.makeText(getContext(), "录像已停止并保存", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.record_stopped_toast, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -662,7 +662,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             for (SurveillanceSurfaceView vp : viewports) {
                 stopPlayOnViewport(vp);
             }
-            Toast.makeText(getContext(), "已停止所有视口播放", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.all_stopped_toast, Toast.LENGTH_SHORT).show();
         } else {
             int startedCount = 0;
             for (int i = 0; i < viewports.length; i++) {
@@ -678,9 +678,9 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
                 }
             }
             if (startedCount > 0) {
-                Toast.makeText(getContext(), "已开启 " + startedCount + " 个通道分屏实时监控", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), getString(R.string.started_n_channels_toast, startedCount), Toast.LENGTH_SHORT).show();
             } else {
-                Toast.makeText(getContext(), "暂无可用通道进行播放", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), R.string.no_channels_to_play_toast, Toast.LENGTH_SHORT).show();
             }
         }
         updatePlayAllButtonState();
@@ -713,7 +713,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     private void updateLivePlayButtonState() {
         if (btnLivePlay == null || activeViewport == null || getContext() == null) return;
         boolean isPlaying = activeViewport.getPlayHandle() >= 0;
-        btnLivePlay.setText(isPlaying ? "停止" : "播放");
+        btnLivePlay.setText(isPlaying ? R.string.btn_stop : R.string.btn_play);
         btnLivePlay.setBackgroundTintList(ContextCompat.getColorStateList(
                 requireContext(),
                 isPlaying ? R.color.status_red : R.color.primary
@@ -734,7 +734,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
                 }
             }
         }
-        btnPlayAll.setText(anyPlaying ? "全部停止" : "全部播放");
+        btnPlayAll.setText(anyPlaying ? R.string.stop_all : R.string.play_all);
         btnPlayAll.setTextColor(ContextCompat.getColor(
                 requireContext(),
                 anyPlaying ? R.color.status_red : R.color.text_primary
@@ -754,7 +754,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
         if (!ch.isOnline()) {
             if (getContext() != null) {
-                Toast.makeText(getContext(), "通道 [" + ch.getName() + "] 当前离线，无法播放", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), getString(R.string.channel_offline_cannot_play, ch.getName()), Toast.LENGTH_SHORT).show();
             }
             updateLivePlayButtonState();
             updatePlayAllButtonState();
@@ -793,7 +793,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
                     updateLivePlayButtonState();
                     updatePlayAllButtonState();
                     if (finalHandle < 0 && getContext() != null) {
-                        Toast.makeText(getContext(), "播放失败: 通道 [" + ch.getName() + "] 离线或连接超时", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), getString(R.string.play_failed_offline_timeout, ch.getName()), Toast.LENGTH_SHORT).show();
                     }
                 });
             });
@@ -988,10 +988,10 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             btnFullscreenExit.setVisibility(isFullScreen ? View.VISIBLE : View.GONE);
         }
         if (btnFullscreenFloating != null) {
-            btnFullscreenFloating.setText(isFullScreen ? "退出全屏" : "全屏");
+            btnFullscreenFloating.setText(isFullScreen ? R.string.exit_fullscreen : R.string.fullscreen);
         }
         if (btnFullscreen != null) {
-            btnFullscreen.setText(isFullScreen ? "退出全屏" : "全屏");
+            btnFullscreen.setText(isFullScreen ? R.string.exit_fullscreen : R.string.fullscreen);
         }
 
         if (isFullScreen) {
@@ -1021,7 +1021,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         if (viewportSingle != null) {
             viewportSingle.setAspectRatioMode(currentAspectRatio);
         }
-        Toast.makeText(getContext(), "画面比例已切换至: " + currentAspectRatio.getLabel(), Toast.LENGTH_SHORT).show();
+        Toast.makeText(getContext(), getString(R.string.aspect_ratio_switched, currentAspectRatio.getLabel()), Toast.LENGTH_SHORT).show();
     }
 
     private int dpToPx(int dp) {

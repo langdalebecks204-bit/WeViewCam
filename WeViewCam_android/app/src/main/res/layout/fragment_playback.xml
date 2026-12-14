@@ -20,7 +20,7 @@
             android:layout_width="0dp"
             android:layout_height="36dp"
             android:layout_weight="1.4"
-            android:text="选择通道"
+            android:text="@string/select_channel"
             android:textSize="12sp"
             android:paddingStart="4dp"
             android:paddingEnd="4dp"
@@ -44,7 +44,7 @@
             android:layout_width="wrap_content"
             android:layout_height="36dp"
             android:layout_marginStart="6dp"
-            android:text="检索录像"
+            android:text="@string/search_records"
             android:textSize="12sp"
             style="@style/SurveillanceAccentButton" />
 
@@ -66,7 +66,7 @@
             android:layout_marginStart="6dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:text="全屏"
+            android:text="@string/fullscreen"
             android:textSize="12sp"
             style="@style/SurveillanceAccentButton" />
     </LinearLayout>
@@ -90,7 +90,7 @@
             android:layout_height="34dp"
             android:layout_margin="12dp"
             android:layout_gravity="top|start"
-            android:text="← 退出全屏"
+            android:text="@string/exit_fullscreen_arrow"
             android:textSize="12sp"
             android:visibility="gone"
             android:paddingStart="12dp"
@@ -105,7 +105,7 @@
             android:layout_marginEnd="8dp"
             android:layout_marginBottom="36dp"
             android:layout_gravity="bottom|end"
-            android:text="全屏"
+            android:text="@string/fullscreen"
             android:textSize="11sp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
@@ -147,7 +147,7 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:layout_marginEnd="4dp"
-                android:text="选时间"
+                android:text="@string/pick_time"
                 android:textSize="10sp"
                 style="@style/SurveillanceAccentButton" />
 
@@ -219,7 +219,7 @@
                 android:layout_width="0dp"
                 android:layout_height="36dp"
                 android:layout_weight="1"
-                android:text="播放"
+                android:text="@string/btn_play"
                 android:textSize="12sp"
                 style="@style/SurveillanceAccentButton" />
 
@@ -229,7 +229,7 @@
                 android:layout_height="36dp"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="停止"
+                android:text="@string/btn_stop"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -239,7 +239,7 @@
                 android:layout_height="36dp"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="慢放"
+                android:text="@string/btn_slow"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -249,7 +249,7 @@
                 android:layout_height="36dp"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="快进"
+                android:text="@string/btn_fast"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -259,7 +259,7 @@
                 android:layout_height="36dp"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="单帧"
+                android:text="@string/btn_step"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -269,7 +269,7 @@
                 android:layout_height="36dp"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="抓图"
+                android:text="@string/snapshot"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
         </LinearLayout>

@@ -52,7 +52,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
-                android:text="在线"
+                android:text="@string/status_online"
                 android:textColor="@color/white"
                 android:textSize="11sp"
                 android:background="@drawable/bg_badge_online" />
@@ -92,7 +92,7 @@
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="测试连接"
+                android:text="@string/test_connection"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -104,7 +104,7 @@
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="通道管理"
+                android:text="@string/channel_manage_btn"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -116,7 +116,7 @@
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="备份"
+                android:text="@string/backup_btn"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -128,7 +128,7 @@
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="编辑"
+                android:text="@string/edit"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -140,7 +140,7 @@
                 android:minWidth="0dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="删除"
+                android:text="@string/delete"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
         </LinearLayout>

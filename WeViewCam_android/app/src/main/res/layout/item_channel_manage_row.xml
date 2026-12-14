@@ -61,7 +61,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
-                android:text="在线"
+                android:text="@string/status_online"
                 android:textColor="@color/status_green"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -75,7 +75,7 @@
         android:minWidth="0dp"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
-        android:text="改名"
+        android:text="@string/rename"
         android:textSize="11sp"
         android:layout_marginEnd="8dp"
         style="@style/SurveillanceButton" />
@@ -85,7 +85,7 @@
         android:id="@+id/switch_channel_enabled"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="启用"
+        android:text="@string/ch_row_enable"
         android:textColor="@color/text_primary"
         android:textSize="12sp" />
 

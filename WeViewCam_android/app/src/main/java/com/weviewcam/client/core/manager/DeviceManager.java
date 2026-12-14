@@ -10,6 +10,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.reflect.TypeToken;
+import com.weviewcam.client.R;
 import com.weviewcam.client.core.adapter.BaseDeviceAdapter;
 import com.weviewcam.client.core.adapter.DeviceAdapterFactory;
 import com.weviewcam.client.core.logger.AppLogger;
@@ -374,7 +375,7 @@ public class DeviceManager {
             AppLogger.i(MODULE, "[TEST_CONN 1] 进入后台测试任务线程...");
             boolean loginOk = false;
             final List<ChannelInfo> finalChannels = new ArrayList<>();
-            String msg = "连接失败";
+            String msg = context.getString(R.string.conn_test_fail_msg);
             try {
                 AppLogger.i(MODULE, "[TEST_CONN 2] 准备通过工厂构建适配器...");
                 BaseDeviceAdapter adapter = DeviceAdapterFactory.createAdapter(device);
@@ -396,7 +397,7 @@ public class DeviceManager {
                     device.setChannels(finalChannels);
                     updateDevice(device);
                     saveDevices();
-                    msg = "连接成功！已获取 " + finalChannels.size() + " 个视频通道。";
+                    msg = context.getString(R.string.conn_test_success_msg, finalChannels.size());
                     try {
                         adapter.logout();
                     } catch (Throwable ignored) {}
@@ -406,11 +407,11 @@ public class DeviceManager {
                     device.setConnected(false);
                     updateDevice(device);
                     saveDevices();
-                    msg = "连接失败，请检查 IP 地址、端口或凭据。";
+                    msg = context.getString(R.string.conn_test_fail_msg);
                 }
             } catch (Throwable t) {
                 AppLogger.e(MODULE, "测试设备连接发生未捕获异常: " + t.getMessage(), t);
-                msg = "测试连接异常: " + t.getMessage();
+                msg = context.getString(R.string.conn_test_error_msg, t.getMessage());
                 device.setConnected(false);
             }
 

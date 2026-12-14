@@ -14,6 +14,7 @@ import androidx.fragment.app.Fragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.weviewcam.client.R;
 import com.weviewcam.client.core.manager.DeviceManager;
+import com.weviewcam.client.core.util.LocaleManager;
 import com.weviewcam.client.ui.device.DeviceManagementFragment;
 import com.weviewcam.client.ui.live.LiveViewFragment;
 import com.weviewcam.client.ui.playback.PlaybackFragment;
@@ -32,6 +33,9 @@ public class MainActivity extends AppCompatActivity {
     private View headerDivider;
     private View bottomDivider;
     private BottomNavigationView bottomNav;
+    private android.widget.TextView tvLanguageSwitch;
+    private static final String STATE_SELECTED_NAV_ID = "selected_nav_id";
+    private int selectedNavId = R.id.nav_live;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,6 +63,12 @@ public class MainActivity extends AppCompatActivity {
             tvVersion.setOnClickListener(v -> showAboutAndLogDialog(verText));
         }
 
+        tvLanguageSwitch = findViewById(R.id.tv_language_switch);
+        if (tvLanguageSwitch != null) {
+            updateLanguagePillText();
+            tvLanguageSwitch.setOnClickListener(v -> showLanguageSwitchDialog());
+        }
+
         // Pre-initialize DeviceManager
         DeviceManager.getInstance(this);
 
@@ -68,13 +78,25 @@ public class MainActivity extends AppCompatActivity {
         playbackFragment = new PlaybackFragment();
         deviceManagementFragment = new DeviceManagementFragment();
 
-        // Default to Live View
-        switchFragment(liveViewFragment);
+        if (savedInstanceState != null) {
+            selectedNavId = savedInstanceState.getInt(STATE_SELECTED_NAV_ID, R.id.nav_live);
+        }
+
+        if (selectedNavId == R.id.nav_playback) {
+            switchFragment(playbackFragment);
+            bottomNav.setSelectedItemId(R.id.nav_playback);
+        } else if (selectedNavId == R.id.nav_device) {
+            switchFragment(deviceManagementFragment);
+            bottomNav.setSelectedItemId(R.id.nav_device);
+        } else {
+            switchFragment(liveViewFragment);
+        }
 
         updateOrientationVisibility(getResources().getConfiguration().orientation);
 
         bottomNav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
+            selectedNavId = id;
             if (id == R.id.nav_live) {
                 switchFragment(liveViewFragment);
                 return true;
@@ -87,6 +109,54 @@ public class MainActivity extends AppCompatActivity {
             }
             return false;
         });
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_SELECTED_NAV_ID, selectedNavId);
+    }
+
+    private void updateLanguagePillText() {
+        if (tvLanguageSwitch == null) return;
+        String mode = LocaleManager.getLanguageMode(this);
+        if (LocaleManager.MODE_EN.equals(mode)) {
+            tvLanguageSwitch.setText(R.string.lang_pill_en);
+        } else if (LocaleManager.MODE_ZH.equals(mode)) {
+            tvLanguageSwitch.setText(R.string.lang_pill_zh);
+        } else {
+            tvLanguageSwitch.setText(R.string.lang_pill_auto);
+        }
+    }
+
+    private void showLanguageSwitchDialog() {
+        String current = LocaleManager.getLanguageMode(this);
+        final String[] modes = new String[]{LocaleManager.MODE_AUTO, LocaleManager.MODE_ZH, LocaleManager.MODE_EN};
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            if (modes[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
+        String[] labels = new String[]{
+                getString(R.string.lang_option_auto),
+                getString(R.string.lang_option_zh),
+                getString(R.string.lang_option_en)
+        };
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(R.string.lang_dialog_title)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    String chosen = modes[which];
+                    dialog.dismiss();
+                    if (!chosen.equals(current)) {
+                        LocaleManager.setLanguageMode(this, chosen);
+                        updateLanguagePillText();
+                        android.widget.Toast.makeText(this, R.string.lang_switched_toast, android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     private boolean isFullScreen = false;
@@ -214,13 +284,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void showAboutAndLogDialog(String verText) {
         new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("关于 WeViewCam")
-                .setMessage("WeViewCam 移动监控平台客户端\n版本: " + verText +
-                        "\n构建: Android Edition (arm64-v8a / armeabi-v7a)" +
-                        "\n日志文件: Android/data/com.weviewcam.client/files/app.log" +
-                        "\n支持: 多画面实时预览 / 远程录像回放 / 设备配置备份")
-                .setPositiveButton("确定", null)
-                .setNeutralButton("查看运行日志", (dialog, which) -> showLogViewerDialog())
+                .setTitle(R.string.about_title)
+                .setMessage(getString(R.string.about_message, verText))
+                .setPositiveButton(R.string.ok, null)
+                .setNeutralButton(R.string.view_run_logs, (dialog, which) -> showLogViewerDialog())
                 .show();
     }
 
@@ -239,10 +306,10 @@ public class MainActivity extends AppCompatActivity {
                     logContent.append(lines.get(i)).append("\n");
                 }
             } catch (Exception e) {
-                logContent.append("读取日志失败: ").append(e.getMessage());
+                logContent.append(getString(R.string.log_read_failed, e.getMessage()));
             }
         } else {
-            logContent.append("暂无本地运行日志文件。");
+            logContent.append(getString(R.string.log_empty));
         }
 
         android.widget.ScrollView scrollView = new android.widget.ScrollView(this);
@@ -256,25 +323,25 @@ public class MainActivity extends AppCompatActivity {
         scrollView.addView(textView);
 
         new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("应用运行日志 (最近 300 行)")
+                .setTitle(R.string.log_viewer_title)
                 .setView(scrollView)
-                .setPositiveButton("关闭", null)
-                .setNegativeButton("抓取底层Logcat", (d, w) -> {
+                .setPositiveButton(R.string.close, null)
+                .setNegativeButton(R.string.log_capture_logcat, (d, w) -> {
                     String systemLogs = com.weviewcam.client.core.logger.AppLogger.dumpSystemLogcat();
                     textView.setText(systemLogs);
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
                         android.content.ClipData clip = android.content.ClipData.newPlainText("WeViewCam System Logcat", systemLogs);
                         cm.setPrimaryClip(clip);
-                        android.widget.Toast.makeText(this, "底层系统 Logcat 已抓取并复制到剪贴板！", android.widget.Toast.LENGTH_LONG).show();
+                        android.widget.Toast.makeText(this, R.string.log_logcat_copied, android.widget.Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNeutralButton("复制日志", (d, w) -> {
+                .setNeutralButton(R.string.log_copy, (d, w) -> {
                     android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
                     if (cm != null) {
                         android.content.ClipData clip = android.content.ClipData.newPlainText("WeViewCam Log", textView.getText());
                         cm.setPrimaryClip(clip);
-                        android.widget.Toast.makeText(this, "日志已复制到剪贴板", android.widget.Toast.LENGTH_SHORT).show();
+                        android.widget.Toast.makeText(this, R.string.log_copied, android.widget.Toast.LENGTH_SHORT).show();
                     }
                 })
                 .show();

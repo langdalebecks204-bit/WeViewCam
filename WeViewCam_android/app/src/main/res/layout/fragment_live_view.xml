@@ -31,7 +31,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:text="选择通道"
+                android:text="@string/select_channel"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -53,7 +53,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="四分屏"
+                android:text="@string/split_4"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -65,7 +65,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="子码流"
+                android:text="@string/stream_sub"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -89,7 +89,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="全屏"
+                android:text="@string/fullscreen"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -110,7 +110,7 @@
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:text="播放"
+                android:text="@string/btn_play"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -122,7 +122,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="全部播放"
+                android:text="@string/play_all"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -134,7 +134,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="抓图"
+                android:text="@string/snapshot"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -146,7 +146,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="录像"
+                android:text="@string/record"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -158,7 +158,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:layout_marginStart="4dp"
-                android:text="云台"
+                android:text="@string/ptz_short"
                 android:textSize="12sp"
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
@@ -243,7 +243,7 @@
             android:layout_height="34dp"
             android:layout_margin="12dp"
             android:layout_gravity="top|start"
-            android:text="← 退出全屏"
+            android:text="@string/exit_fullscreen_arrow"
             android:textSize="12sp"
             android:visibility="gone"
             android:paddingStart="12dp"
@@ -258,7 +258,7 @@
             android:layout_marginEnd="8dp"
             android:layout_marginBottom="36dp"
             android:layout_gravity="bottom|end"
-            android:text="全屏"
+            android:text="@string/fullscreen"
             android:textSize="11sp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
@@ -301,7 +301,7 @@
                     android:layout_width="0dp"
                     android:layout_height="36dp"
                     android:layout_weight="1"
-                    android:text="变倍 +"
+                    android:text="@string/ptz_zoom_in"
                     android:textSize="11sp"
                     style="@style/SurveillanceButton" />
 
@@ -311,7 +311,7 @@
                     android:layout_height="36dp"
                     android:layout_weight="1"
                     android:layout_marginStart="4dp"
-                    android:text="变倍 -"
+                    android:text="@string/ptz_zoom_out"
                     android:textSize="11sp"
                     style="@style/SurveillanceButton" />
 
@@ -321,7 +321,7 @@
                     android:layout_height="36dp"
                     android:layout_weight="1"
                     android:layout_marginStart="4dp"
-                    android:text="聚焦 +"
+                    android:text="@string/ptz_focus_in"
                     android:textSize="11sp"
                     style="@style/SurveillanceButton" />
 
@@ -331,7 +331,7 @@
                     android:layout_height="36dp"
                     android:layout_weight="1"
                     android:layout_marginStart="4dp"
-                    android:text="聚焦 -"
+                    android:text="@string/ptz_focus_out"
                     android:textSize="11sp"
                     style="@style/SurveillanceButton" />
             </LinearLayout>
@@ -348,7 +348,7 @@
                     android:layout_width="0dp"
                     android:layout_height="36dp"
                     android:layout_weight="1"
-                    android:text="光圈 +"
+                    android:text="@string/ptz_iris_in"
                     android:textSize="11sp"
                     style="@style/SurveillanceButton" />
 
@@ -358,7 +358,7 @@
                     android:layout_height="36dp"
                     android:layout_weight="1"
                     android:layout_marginStart="4dp"
-                    android:text="光圈 -"
+                    android:text="@string/ptz_iris_out"
                     android:textSize="11sp"
                     style="@style/SurveillanceButton" />
 
@@ -369,7 +369,7 @@
                     android:layout_marginStart="8dp"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp"
-                    android:text="速度: 4" />
+                    android:text="@string/ptz_speed_default" />
 
                 <SeekBar
                     android:id="@+id/seekbar_ptz_speed"

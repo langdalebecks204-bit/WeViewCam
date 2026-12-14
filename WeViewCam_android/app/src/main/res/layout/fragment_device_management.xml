@@ -32,7 +32,7 @@
                 android:layout_marginEnd="8dp"
                 android:singleLine="true"
                 android:ellipsize="end"
-                android:text="监控设备管理中心"
+                android:text="@string/device_center_title"
                 android:textColor="@color/text_primary"
                 android:textSize="15sp"
                 android:textStyle="bold" />
@@ -44,7 +44,7 @@
                 android:layout_marginEnd="8dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
-                android:text="网口直连"
+                android:text="@string/lan_direct_btn"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -54,7 +54,7 @@
                 android:layout_height="38dp"
                 android:paddingStart="12dp"
                 android:paddingEnd="12dp"
-                android:text="+ 添加设备"
+                android:text="@string/add_device_btn"
                 android:textSize="12sp"
                 style="@style/SurveillanceAccentButton" />
         </LinearLayout>
@@ -75,7 +75,7 @@
                 android:layout_marginEnd="8dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="导入"
+                android:text="@string/import_btn"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -87,7 +87,7 @@
                 android:layout_marginEnd="8dp"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="定时"
+                android:text="@string/auto_refresh_btn"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
 
@@ -98,7 +98,7 @@
                 android:layout_weight="1"
                 android:paddingStart="10dp"
                 android:paddingEnd="10dp"
-                android:text="导出/备份"
+                android:text="@string/backup_export_btn"
                 android:textSize="12sp"
                 style="@style/SurveillanceButton" />
         </LinearLayout>

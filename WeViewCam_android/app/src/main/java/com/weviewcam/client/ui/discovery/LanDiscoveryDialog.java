@@ -166,7 +166,8 @@ public class LanDiscoveryDialog extends Dialog {
     private void startScan() {
         btnScan.setEnabled(false);
         pbScanning.setVisibility(View.VISIBLE);
-        tvScanHint.setText("正在通过 " + (ethHelper.isEthernetConnected() ? "Type-C 有线网卡" : "局域网") + " 扫描摄像头...");
+        String via = getContext().getString(ethHelper.isEthernetConnected() ? R.string.lan_disc_nic_usb : R.string.lan_disc_nic_lan);
+        tvScanHint.setText(getContext().getString(R.string.lan_disc_scanning_fmt, via));
 
         final EthernetNetworkHelper helperForScan = chkBindEth.isChecked() ? ethHelper : null;
         executor.execute(() -> {
@@ -179,21 +180,21 @@ public class LanDiscoveryDialog extends Dialog {
                 selectedKeys.clear();
                 chkSelectAll.setChecked(false);
                 adapter.notifyDataSetChanged();
-                tvScanHint.setText("扫描完成：共发现 " + cameras.size() + " 台设备");
+                tvScanHint.setText(getContext().getString(R.string.lan_disc_scan_done, cameras.size()));
             });
         });
     }
 
     private void showActivateDialog(DiscoveredCamera cam) {
         EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint("设置管理员密码（8-16位，含字母+数字等至少两类）");
+        edtPwd.setHint(R.string.lan_disc_set_admin_pwd_hint);
         edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         edtPwd.setTextColor(ContextCompat.getColor(getContext(), R.color.text_primary));
 
         new AlertDialog.Builder(getContext())
-                .setTitle("激活设备 (" + cam.ip + ")")
+                .setTitle(getContext().getString(R.string.lan_disc_activate_title, cam.ip))
                 .setView(edtPwd)
-                .setPositiveButton("激活", (d, w) -> {
+                .setPositiveButton(R.string.lan_disc_activate_btn, (d, w) -> {
                     String pwd = edtPwd.getText() != null ? edtPwd.getText().toString() : "";
                     pbScanning.setVisibility(View.VISIBLE);
                     EthernetNetworkHelper helper = chkBindEth.isChecked() ? ethHelper : null;
@@ -207,7 +208,7 @@ public class LanDiscoveryDialog extends Dialog {
                         });
                     });
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -217,29 +218,29 @@ public class LanDiscoveryDialog extends Dialog {
         box.setPadding(36, 16, 36, 8);
 
         EditText edtIp = new EditText(getContext());
-        edtIp.setHint("新 IP 地址");
+        edtIp.setHint(R.string.lan_disc_new_ip_hint);
         edtIp.setText(cam.ip);
         box.addView(edtIp);
 
         EditText edtMask = new EditText(getContext());
-        edtMask.setHint("子网掩码");
+        edtMask.setHint(R.string.lan_disc_netmask_hint);
         edtMask.setText(cam.subnetMask.isEmpty() ? "255.255.255.0" : cam.subnetMask);
         box.addView(edtMask);
 
         EditText edtGw = new EditText(getContext());
-        edtGw.setHint("默认网关（可留空）");
+        edtGw.setHint(R.string.lan_disc_gateway_hint);
         edtGw.setText(cam.gateway);
         box.addView(edtGw);
 
         EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint("设备管理员密码");
+        edtPwd.setHint(R.string.lan_disc_admin_pwd_hint);
         edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(edtPwd);
 
         new AlertDialog.Builder(getContext())
-                .setTitle("修改设备 IP (" + cam.mac + ")")
+                .setTitle(getContext().getString(R.string.lan_disc_modify_ip_title, cam.mac))
                 .setView(box)
-                .setPositiveButton("保存并应用", (d, w) -> {
+                .setPositiveButton(R.string.lan_disc_save_apply, (d, w) -> {
                     String newIp = edtIp.getText().toString().trim();
                     String mask = edtMask.getText().toString().trim();
                     String gw = edtGw.getText().toString().trim();
@@ -256,14 +257,14 @@ public class LanDiscoveryDialog extends Dialog {
                         });
                     });
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
     private void showBatchModifyIpDialog() {
         List<DiscoveredCamera> sel = getSelectedCameras();
         if (sel.isEmpty()) {
-            Toast.makeText(getContext(), "请先勾选要批量改 IP 的设备", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.lan_disc_select_batch_ip, Toast.LENGTH_SHORT).show();
             return;
         }
         LinearLayout box = new LinearLayout(getContext());
@@ -271,29 +272,29 @@ public class LanDiscoveryDialog extends Dialog {
         box.setPadding(36, 16, 36, 8);
 
         EditText edtStartIp = new EditText(getContext());
-        edtStartIp.setHint("起始 IP（例如 192.168.1.101）");
+        edtStartIp.setHint(R.string.lan_disc_start_ip_hint);
         edtStartIp.setText(sel.get(0).ip);
         box.addView(edtStartIp);
 
         EditText edtMask = new EditText(getContext());
-        edtMask.setHint("子网掩码");
+        edtMask.setHint(R.string.lan_disc_netmask_hint);
         edtMask.setText("255.255.255.0");
         box.addView(edtMask);
 
         EditText edtGw = new EditText(getContext());
-        edtGw.setHint("默认网关（可留空）");
+        edtGw.setHint(R.string.lan_disc_gateway_hint);
         edtGw.setText(sel.get(0).gateway);
         box.addView(edtGw);
 
         EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint("统一管理员密码");
+        edtPwd.setHint(R.string.lan_disc_unified_pwd_hint);
         edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(edtPwd);
 
         new AlertDialog.Builder(getContext())
-                .setTitle("批量顺序改 IP（已选 " + sel.size() + " 台）")
+                .setTitle(getContext().getString(R.string.lan_disc_batch_ip_title, sel.size()))
                 .setView(box)
-                .setPositiveButton("开始批量修改", (d, w) -> {
+                .setPositiveButton(R.string.lan_disc_start_batch_modify, (d, w) -> {
                     String startIp = edtStartIp.getText().toString().trim();
                     String mask = edtMask.getText().toString().trim();
                     String gw = edtGw.getText().toString().trim();
@@ -310,20 +311,20 @@ public class LanDiscoveryDialog extends Dialog {
                         });
                     });
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
     private void showFactoryResetDialog(DiscoveredCamera cam) {
         EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint("设备管理员密码");
+        edtPwd.setHint(R.string.lan_disc_admin_pwd_hint);
         edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
         new AlertDialog.Builder(getContext())
-                .setTitle("恢复出厂设置 (" + cam.ip + ")")
-                .setMessage("警告：此操作将清空该设备配置（含网络 IP 与密码）并重启设备，确认继续？")
+                .setTitle(getContext().getString(R.string.lan_disc_reset_title, cam.ip))
+                .setMessage(R.string.lan_disc_reset_msg)
                 .setView(edtPwd)
-                .setPositiveButton("确认恢复出厂", (d, w) -> {
+                .setPositiveButton(R.string.lan_disc_reset_confirm, (d, w) -> {
                     String pwd = edtPwd.getText() != null ? edtPwd.getText().toString() : "";
                     pbScanning.setVisibility(View.VISIBLE);
                     EthernetNetworkHelper helper = chkBindEth.isChecked() ? ethHelper : null;
@@ -336,14 +337,14 @@ public class LanDiscoveryDialog extends Dialog {
                         });
                     });
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
     private void showMountNvrDialog() {
         List<DiscoveredCamera> sel = getSelectedCameras();
         if (sel.isEmpty()) {
-            Toast.makeText(getContext(), "请先勾选要挂载的相机", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.lan_disc_select_mount, Toast.LENGTH_SHORT).show();
             return;
         }
         List<DeviceInfo> hikNvrs = new ArrayList<>();
@@ -355,7 +356,7 @@ public class LanDiscoveryDialog extends Dialog {
             }
         }
         if (hikNvrs.isEmpty()) {
-            Toast.makeText(getContext(), "设备列表中暂无海康 NVR，请先添加 NVR 设备", Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), R.string.lan_disc_no_hik_nvr, Toast.LENGTH_LONG).show();
             return;
         }
 
@@ -368,19 +369,19 @@ public class LanDiscoveryDialog extends Dialog {
         box.addView(spNvr);
 
         EditText edtUser = new EditText(getContext());
-        edtUser.setHint("相机用户名（默认 admin）");
+        edtUser.setHint(R.string.lan_disc_cam_user_hint);
         edtUser.setText("admin");
         box.addView(edtUser);
 
         EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint("相机管理员密码（用于 NVR 拉流鉴权）");
+        edtPwd.setHint(R.string.lan_disc_cam_pwd_hint);
         edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(edtPwd);
 
         new AlertDialog.Builder(getContext())
-                .setTitle("挂载 " + sel.size() + " 路相机到 NVR (测试中)")
+                .setTitle(getContext().getString(R.string.lan_disc_mount_title, sel.size()))
                 .setView(box)
-                .setPositiveButton("确认挂载", (d, w) -> {
+                .setPositiveButton(R.string.lan_disc_mount_confirm, (d, w) -> {
                     int idx = spNvr.getSelectedItemPosition();
                     if (idx < 0 || idx >= hikNvrs.size()) return;
                     DeviceInfo targetNvr = hikNvrs.get(idx);
@@ -397,14 +398,14 @@ public class LanDiscoveryDialog extends Dialog {
                         mainHandler.post(() -> {
                             pbScanning.setVisibility(View.GONE);
                             new AlertDialog.Builder(getContext())
-                                    .setTitle(r.success ? "挂载完成" : "挂载失败")
+                                    .setTitle(r.success ? R.string.lan_disc_mount_done : R.string.lan_disc_mount_fail)
                                     .setMessage(r.message)
-                                    .setPositiveButton("确定", null)
+                                    .setPositiveButton(R.string.ok, null)
                                     .show();
                         });
                     });
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -414,24 +415,24 @@ public class LanDiscoveryDialog extends Dialog {
         box.setPadding(36, 16, 36, 8);
 
         EditText edtName = new EditText(getContext());
-        edtName.setHint("设备名称");
+        edtName.setHint(R.string.device_name);
         edtName.setText((cam.model.isEmpty() ? cam.discoverySource : cam.model) + " (" + cam.ip + ")");
         box.addView(edtName);
 
         EditText edtUser = new EditText(getContext());
-        edtUser.setHint("用户名");
+        edtUser.setHint(R.string.username_short);
         edtUser.setText("admin");
         box.addView(edtUser);
 
         EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint("设备密码");
+        edtPwd.setHint(R.string.lan_disc_admin_pwd_hint);
         edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         box.addView(edtPwd);
 
         new AlertDialog.Builder(getContext())
-                .setTitle("导入到设备列表 (" + cam.ip + ":" + cam.port + ")")
+                .setTitle(getContext().getString(R.string.lan_disc_import_title, cam.ip, cam.port))
                 .setView(box)
-                .setPositiveButton("添加", (d, w) -> {
+                .setPositiveButton(R.string.add, (d, w) -> {
                     DeviceInfo dev = new DeviceInfo(
                             null,
                             edtName.getText().toString().trim(),
@@ -442,12 +443,12 @@ public class LanDiscoveryDialog extends Dialog {
                             cam.protocol
                     );
                     DeviceManager.getInstance().addDevice(dev);
-                    Toast.makeText(getContext(), "已添加到设备列表: " + dev.getName(), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getContext(), getContext().getString(R.string.lan_disc_added_toast, dev.getName()), Toast.LENGTH_SHORT).show();
                     if (importedListener != null) {
                         importedListener.onDeviceImported();
                     }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -488,16 +489,16 @@ public class LanDiscoveryDialog extends Dialog {
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setPadding(0, 8, 0, 0);
 
-            Button btnAct = createActionChip(parent.getContext(), "激活", R.color.primary_light, true);
+            Button btnAct = createActionChip(parent.getContext(), getContext().getString(R.string.lan_disc_chip_activate), R.color.primary_light, true);
             actions.addView(btnAct);
 
-            Button btnIp = createActionChip(parent.getContext(), "改 IP", R.color.text_primary, true);
+            Button btnIp = createActionChip(parent.getContext(), getContext().getString(R.string.lan_disc_chip_modify_ip), R.color.text_primary, true);
             actions.addView(btnIp);
 
-            Button btnReset = createActionChip(parent.getContext(), "恢复出厂", R.color.status_red, true);
+            Button btnReset = createActionChip(parent.getContext(), getContext().getString(R.string.lan_disc_chip_reset), R.color.status_red, true);
             actions.addView(btnReset);
 
-            Button btnAdd = createActionChip(parent.getContext(), "添加设备", R.color.primary_light, false);
+            Button btnAdd = createActionChip(parent.getContext(), getContext().getString(R.string.lan_disc_chip_add), R.color.primary_light, false);
             actions.addView(btnAdd);
 
             root.addView(actions);
@@ -515,11 +516,12 @@ public class LanDiscoveryDialog extends Dialog {
                 else selectedKeys.remove(key);
             });
 
-            String stateStr = cam.activated ? "已激活" : "未激活";
+            String stateStr = getContext().getString(cam.activated ? R.string.lan_disc_activated : R.string.lan_disc_unactivated);
             h.tvTitle.setText("[" + cam.discoverySource + "] " + cam.ip + ":" + cam.port + " · " + stateStr);
-            h.tvSub.setText("型号: " + (cam.model.isEmpty() ? "-" : cam.model)
-                    + " | MAC: " + (cam.mac.isEmpty() ? "-" : cam.mac)
-                    + (cam.serialNumber.isEmpty() ? "" : " | SN: " + cam.serialNumber));
+            h.tvSub.setText(getContext().getString(R.string.lan_disc_sub_fmt,
+                    (cam.model.isEmpty() ? "-" : cam.model),
+                    (cam.mac.isEmpty() ? "-" : cam.mac),
+                    cam.serialNumber.isEmpty() ? "-" : cam.serialNumber));
 
             h.btnAct.setVisibility(cam.activated ? View.GONE : View.VISIBLE);
             h.btnAct.setOnClickListener(v -> showActivateDialog(cam));

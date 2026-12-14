@@ -86,7 +86,9 @@ public class NvrChannelExpandableAdapter extends BaseExpandableListAdapter {
         TextView tvChannelCount = convertView.findViewById(R.id.tv_nvr_channel_count);
         TextView tvExpandArrow = convertView.findViewById(R.id.tv_expand_arrow);
 
-        String name = (dev.getName() != null && !dev.getName().trim().isEmpty()) ? dev.getName() : "NVR 主机";
+        String name = (dev.getName() != null && !dev.getName().trim().isEmpty())
+                ? dev.getName()
+                : context.getString(R.string.nvr_default_name);
         tvNvrName.setText(name);
         tvNvrIp.setText(dev.getIp() + ":" + dev.getPort());
 
@@ -96,7 +98,7 @@ public class NvrChannelExpandableAdapter extends BaseExpandableListAdapter {
         for (ChannelInfo ch : enabledChannels) {
             if (ch.isOnline()) online++;
         }
-        tvChannelCount.setText(online + "/" + total + " 在线");
+        tvChannelCount.setText(context.getString(R.string.nvr_online_ratio, online, total));
         tvExpandArrow.setText(isExpanded ? "▲" : "▼");
 
         return convertView;
@@ -120,11 +122,11 @@ public class NvrChannelExpandableAdapter extends BaseExpandableListAdapter {
 
         if (ch.isOnline()) {
             statusDot.setBackgroundResource(R.drawable.bg_status_dot_green);
-            tvChannelStatus.setText("在线");
+            tvChannelStatus.setText(R.string.status_online);
             tvChannelStatus.setTextColor(ContextCompat.getColor(context, R.color.status_green));
         } else {
             statusDot.setBackgroundResource(R.drawable.bg_status_dot_gray);
-            tvChannelStatus.setText("离线");
+            tvChannelStatus.setText(R.string.status_offline);
             tvChannelStatus.setTextColor(ContextCompat.getColor(context, R.color.text_secondary));
         }
 

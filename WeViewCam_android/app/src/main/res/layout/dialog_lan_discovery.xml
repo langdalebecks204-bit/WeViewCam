@@ -17,7 +17,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="Type-C 有线直连工具箱 (测试中)"
+            android:text="@string/lan_disc_title"
             android:textColor="@color/primary_light"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -41,7 +41,7 @@
         android:layout_marginTop="8dp"
         android:background="@color/surveillance_bg"
         android:padding="8dp"
-        android:text="正在检测 Type-C 有线网卡..."
+        android:text="@string/lan_disc_detecting"
         android:textColor="@color/text_primary"
         android:textSize="12sp" />
 
@@ -51,7 +51,7 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
         android:checked="true"
-        android:text="强制绑定有线网卡路由（隔离 4G/Wi-Fi 干扰）"
+        android:text="@string/lan_disc_bind_nic"
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
@@ -69,7 +69,7 @@
             android:layout_height="42dp"
             android:layout_weight="1"
             android:backgroundTint="@color/primary"
-            android:text="一键扫描 (SADP / 大华 / ONVIF)"
+            android:text="@string/lan_disc_scan_btn"
             android:textColor="@color/text_primary"
             android:textSize="12sp" />
 
@@ -86,7 +86,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="支持跨网段加密激活 (exchangecode)、批量改 IP、恢复出厂与 NVR 挂载。\n备注：本功能处于测试中，不保证所有机型/固件均可用。"
+        android:text="@string/lan_disc_beta_note"
         android:textColor="@color/text_secondary"
         android:textSize="11sp" />
 
@@ -102,7 +102,7 @@
             android:id="@+id/chk_lan_select_all"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="全选"
+            android:text="@string/lan_disc_select_all"
             android:textColor="@color/text_primary"
             android:textSize="12sp" />
 
@@ -113,7 +113,7 @@
             android:layout_height="34dp"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:text="批量顺序改 IP"
+            android:text="@string/lan_disc_batch_ip"
             android:textSize="11sp" />
 
         <Button
@@ -123,7 +123,7 @@
             android:layout_height="34dp"
             android:layout_marginStart="6dp"
             android:layout_weight="1"
-            android:text="挂载到 NVR"
+            android:text="@string/lan_disc_mount_nvr"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -150,7 +150,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:fontFamily="monospace"
-            android:text="[Ready] 等待扫描设备..."
+            android:text="@string/lan_disc_ready"
             android:textColor="@color/text_secondary"
             android:textSize="10sp" />
     </ScrollView>

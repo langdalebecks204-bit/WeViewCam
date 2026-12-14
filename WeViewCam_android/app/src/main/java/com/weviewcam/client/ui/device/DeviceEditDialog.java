@@ -70,7 +70,7 @@ public class DeviceEditDialog extends Dialog {
         spinnerProtocol.setAdapter(adapter);
 
         if (initialDevice != null) {
-            tvTitle.setText("编辑监控设备");
+            tvTitle.setText(R.string.edit_device);
             etName.setText(initialDevice.getName());
             etIp.setText(initialDevice.getIp());
             etPort.setText(String.valueOf(initialDevice.getPort()));
@@ -84,7 +84,7 @@ public class DeviceEditDialog extends Dialog {
                 }
             }
         } else {
-            tvTitle.setText("添加监控设备");
+            tvTitle.setText(R.string.add_device);
         }
 
         Button btnCancel = findViewById(R.id.btn_dialog_cancel);
@@ -102,7 +102,7 @@ public class DeviceEditDialog extends Dialog {
         String pass = etPass.getText().toString().trim();
 
         if (name.isEmpty() || ip.isEmpty() || portStr.isEmpty()) {
-            Toast.makeText(getContext(), "设备名称、IP 地址与端口不能为空", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.device_fields_required, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -110,7 +110,7 @@ public class DeviceEditDialog extends Dialog {
         try {
             port = Integer.parseInt(portStr);
         } catch (NumberFormatException e) {
-            Toast.makeText(getContext(), "端口必须为数字", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.port_must_be_number, Toast.LENGTH_SHORT).show();
             return;
         }
 

@@ -189,7 +189,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
 
         // Timeline Scrubbing
         timelineBar.setOnTimeSelectedListener((date, isDragging) -> {
-            tvPlaybackTime.setText("当前定位: " + fullDateFormat.format(date));
+            tvPlaybackTime.setText(getString(R.string.current_position_fmt, fullDateFormat.format(date)));
             if (!isDragging) {
                 // Seek or start playback at selected time
                 seekToTime(date);
@@ -231,14 +231,14 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
             String label = devName.isEmpty() ? info.getName() : (devName + " - " + info.getName());
             btnChannelSelect.setText(label);
         } else {
-            btnChannelSelect.setText("选择通道");
+            btnChannelSelect.setText(R.string.select_channel);
         }
     }
 
     private void showChannelPickerDialog() {
         List<DeviceInfo> devices = (deviceManager != null) ? deviceManager.getDevices() : new ArrayList<>();
         if (devices.isEmpty() || allChannels.isEmpty()) {
-            Toast.makeText(getContext(), "暂无可用通道，请先在设备管理中添加并测试连接设备", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.no_channels_available_toast, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -249,7 +249,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         Button btnClose = dialogView.findViewById(R.id.btn_dialog_close);
 
         if (tvSubtitle != null) {
-            tvSubtitle.setText("目标: 录像回放");
+            tvSubtitle.setText(R.string.playback_target_label);
         }
 
         androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(requireContext())
@@ -292,7 +292,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                             viewportPlayback.setChannelInfo(selectedChannel);
                             updateAdapter();
                             searchRecords();
-                            Toast.makeText(getContext(), "已选择: " + device.getName() + " - " + chosenChannel.getName(), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(getContext(), getString(R.string.playback_channel_selected, device.getName(), chosenChannel.getName()), Toast.LENGTH_SHORT).show();
                         }
 
                         @Override
@@ -380,7 +380,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                         timelineBar.setCurrentTime(targetDate);
                     }
                     if (tvPlaybackTime != null) {
-                        tvPlaybackTime.setText("当前定位: " + fullDateFormat.format(targetDate));
+                        tvPlaybackTime.setText(getString(R.string.current_position_fmt, fullDateFormat.format(targetDate)));
                     }
                     seekToTime(targetDate);
                 },
@@ -407,7 +407,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         end.set(Calendar.MILLISECOND, 0);
 
         btnSearchRecords.setEnabled(false);
-        btnSearchRecords.setText("检索中...");
+        btnSearchRecords.setText(R.string.searching_records);
 
         runOnSdkThread(() -> {
             if (seq != searchSeq.get()) return;
@@ -423,12 +423,12 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                 getActivity().runOnUiThread(() -> {
                     if (seq != searchSeq.get()) return;
                     btnSearchRecords.setEnabled(true);
-                    btnSearchRecords.setText("检索录像");
+                    btnSearchRecords.setText(R.string.search_records);
                     timelineBar.setRecords(finalRecords);
                     if (finalRecords.isEmpty()) {
-                        Toast.makeText(getContext(), "该日期未检索到录像片段 (共 0 段)", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), R.string.playback_no_records_found, Toast.LENGTH_SHORT).show();
                     } else {
-                        Toast.makeText(getContext(), "已检索到 " + finalRecords.size() + " 段历史录像", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), getString(R.string.playback_records_found, finalRecords.size()), Toast.LENGTH_SHORT).show();
                     }
                 });
             }
@@ -437,7 +437,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
 
     private void seekToTime(Date time) {
         if (selectedChannel == null) {
-            Toast.makeText(getContext(), "请先选择回放通道", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.playback_select_channel_first, Toast.LENGTH_SHORT).show();
             return;
         }
         final int seq = playbackSeq.incrementAndGet();
@@ -482,13 +482,13 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                                 playbackHandle = handle;
                                 if (playbackHandle >= 0) {
                                     isPlaying = true;
-                                    btnPlay.setText("暂停");
+                                    btnPlay.setText(R.string.btn_pause);
                                     viewportPlayback.setPlayHandle(playbackHandle);
                                     AppLogger.i(MODULE, "回放启动成功: handle=" + playbackHandle);
                                 } else {
                                     isPlaying = false;
-                                    btnPlay.setText("播放");
-                                    Toast.makeText(getContext(), "回放启动失败，请检查网络或录像段", Toast.LENGTH_SHORT).show();
+                                    btnPlay.setText(R.string.btn_play);
+                                    Toast.makeText(getContext(), R.string.playback_start_failed, Toast.LENGTH_SHORT).show();
                                     AppLogger.e(MODULE, "回放启动失败: startPlaybackByTime 返回 -1");
                                 }
                             });
@@ -517,7 +517,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
 
         final boolean targetPause = isPlaying;
         isPlaying = !targetPause;
-        btnPlay.setText(isPlaying ? "暂停" : "播放");
+        btnPlay.setText(isPlaying ? R.string.btn_pause : R.string.btn_play);
         runOnSdkThread(() -> {
             if (currentAdapter == null) return;
             currentAdapter.playbackControl(
@@ -533,7 +533,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         final int handle = playbackHandle;
         playbackHandle = -1;
         isPlaying = false;
-        if (btnPlay != null) btnPlay.setText("播放");
+        if (btnPlay != null) btnPlay.setText(R.string.btn_play);
         if (viewportPlayback != null) viewportPlayback.setPlayHandle(-1);
         if (currentAdapter != null && handle >= 0) {
             runOnSdkThread(() -> {
@@ -541,7 +541,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                     currentAdapter.stopPlayback(handle);
                 }
             });
-            Toast.makeText(getContext(), "回放已停止", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.playback_stopped_toast, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -555,7 +555,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                     currentAdapter.playbackControl(handle, PlaybackCommand.FAST, spd);
                 }
             });
-            Toast.makeText(getContext(), "快进 " + spd + "x", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), getString(R.string.playback_fast_toast, spd), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -568,7 +568,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                     currentAdapter.playbackControl(handle, PlaybackCommand.SLOW, 0);
                 }
             });
-            Toast.makeText(getContext(), "慢放", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.playback_slow_toast, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -576,7 +576,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         final int handle = playbackHandle;
         if (currentAdapter != null && handle >= 0) {
             isPlaying = false;
-            btnPlay.setText("播放");
+            btnPlay.setText(R.string.btn_play);
             runOnSdkThread(() -> {
                 if (currentAdapter != null) {
                     currentAdapter.playbackControl(handle, PlaybackCommand.STEP_FRAME, 0);
@@ -588,7 +588,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
     private void takeSnapshot() {
         final int handle = playbackHandle;
         if (currentAdapter == null || handle < 0) {
-            Toast.makeText(getContext(), "请在回放进行中抓图", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.playback_snapshot_only_playing, Toast.LENGTH_SHORT).show();
             return;
         }
         File dir = new File(requireContext().getExternalFilesDir(Environment.DIRECTORY_PICTURES), "WeViewCam");
@@ -603,7 +603,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
                 currentAdapter.capturePicture(handle, path);
             }
         });
-        Toast.makeText(getContext(), "回放抓图已保存", Toast.LENGTH_SHORT).show();
+        Toast.makeText(getContext(), R.string.playback_snapshot_saved, Toast.LENGTH_SHORT).show();
     }
 
     private void toggleFullScreen() {
@@ -621,10 +621,10 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
             btnFullscreenExit.setVisibility(isFullScreen ? View.VISIBLE : View.GONE);
         }
         if (btnFullscreenFloating != null) {
-            btnFullscreenFloating.setText(isFullScreen ? "退出全屏" : "全屏");
+            btnFullscreenFloating.setText(isFullScreen ? R.string.exit_fullscreen : R.string.fullscreen);
         }
         if (btnFullscreen != null) {
-            btnFullscreen.setText(isFullScreen ? "退出全屏" : "全屏");
+            btnFullscreen.setText(isFullScreen ? R.string.exit_fullscreen : R.string.fullscreen);
         }
     }
 
@@ -640,7 +640,7 @@ public class PlaybackFragment extends Fragment implements MainActivity.FullScree
         if (viewportPlayback != null) {
             viewportPlayback.setAspectRatioMode(currentAspectRatio);
         }
-        Toast.makeText(getContext(), "录像画面比例: " + currentAspectRatio.getLabel(), Toast.LENGTH_SHORT).show();
+        Toast.makeText(getContext(), getString(R.string.playback_aspect_ratio_toast, currentAspectRatio.getLabel()), Toast.LENGTH_SHORT).show();
     }
 
     @Override

@@ -33,7 +33,7 @@
         android:id="@+id/tv_channel_status"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="在线"
+        android:text="@string/status_online"
         android:textColor="@color/status_green"
         android:textSize="11sp"
         android:layout_marginEnd="8dp" />
@@ -43,7 +43,7 @@
         android:id="@+id/tv_channel_current_tag"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="已选 ✓"
+        android:text="@string/picker_selected_badge"
         android:textColor="@color/primary_light"
         android:textSize="11sp"
         android:textStyle="bold"

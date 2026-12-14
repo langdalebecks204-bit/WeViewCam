@@ -91,8 +91,8 @@ public class ChannelManagementDialog extends Dialog {
 
         String devName = (device != null && device.getName() != null) ? device.getName() : "NVR";
         String ip = (device != null) ? (device.getIp() + ":" + device.getPort()) : "";
-        tvTitle.setText(devName + " - 通道配置");
-        tvSubtitle.setText("设备网络地址: " + ip);
+        tvTitle.setText(getContext().getString(R.string.ch_mgr_title_fmt, devName));
+        tvSubtitle.setText(getContext().getString(R.string.ch_mgr_subtitle_fmt, ip));
 
         recyclerView.setLayoutManager(new LinearLayoutManager(getContext()));
         adapter = new ChannelRowAdapter();
@@ -139,7 +139,7 @@ public class ChannelManagementDialog extends Dialog {
                 enabledCount++;
             }
         }
-        tvSummary.setText("共 " + total + " 个通道 · 已启用 " + enabledCount + " 个");
+        tvSummary.setText(getContext().getString(R.string.ch_mgr_summary_fmt, total, enabledCount));
         if (total == 0) {
             tvEmpty.setVisibility(View.VISIBLE);
             recyclerView.setVisibility(View.GONE);
@@ -158,8 +158,8 @@ public class ChannelManagementDialog extends Dialog {
         Button btnCancel = dialogView.findViewById(R.id.btn_rename_cancel);
         Button btnSave = dialogView.findViewById(R.id.btn_rename_save);
 
-        tvTitle.setText("自定义通道名称");
-        tvChNo.setText("目标通道: 通道 " + ch.getChannelNo());
+        tvTitle.setText(R.string.ch_rename_title);
+        tvChNo.setText(getContext().getString(R.string.ch_rename_target_fmt, ch.getChannelNo()));
         etName.setText(ch.getName());
         etName.setSelectAllOnFocus(true);
 
@@ -175,7 +175,7 @@ public class ChannelManagementDialog extends Dialog {
         btnSave.setOnClickListener(v -> {
             String newName = etName.getText().toString().trim();
             if (newName.isEmpty()) {
-                newName = "通道 " + ch.getChannelNo();
+                newName = getContext().getString(R.string.default_channel_name, ch.getChannelNo());
             }
             ch.setName(newName);
             adapter.notifyItemChanged(position);
@@ -199,7 +199,7 @@ public class ChannelManagementDialog extends Dialog {
             }
         }
         etNo.setText(String.valueOf(nextNo));
-        etName.setText("通道 " + nextNo);
+        etName.setText(getContext().getString(R.string.default_channel_name, nextNo));
         etName.setSelectAllOnFocus(true);
 
         androidx.appcompat.app.AlertDialog dialog = new androidx.appcompat.app.AlertDialog.Builder(getContext())
@@ -216,12 +216,12 @@ public class ChannelManagementDialog extends Dialog {
             try {
                 chNo = Integer.parseInt(etNo.getText().toString().trim());
             } catch (NumberFormatException e) {
-                Toast.makeText(getContext(), "通道编号必须为数字", Toast.LENGTH_SHORT).show();
+                Toast.makeText(getContext(), R.string.ch_no_must_be_number, Toast.LENGTH_SHORT).show();
                 return;
             }
             String name = etName.getText().toString().trim();
             if (name.isEmpty()) {
-                name = "通道 " + chNo;
+                name = getContext().getString(R.string.default_channel_name, chNo);
             }
 
             String devId = (device != null) ? device.getDeviceId() : "";
@@ -229,7 +229,7 @@ public class ChannelManagementDialog extends Dialog {
             channelList.add(newCh);
             adapter.notifyDataSetChanged();
             updateSummary();
-            Toast.makeText(getContext(), "已添加通道: " + name, Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), getContext().getString(R.string.ch_added_toast, name), Toast.LENGTH_SHORT).show();
             dialog.dismiss();
         });
 
@@ -243,7 +243,7 @@ public class ChannelManagementDialog extends Dialog {
                 listener.onChannelsUpdated(device);
             }
         }
-        Toast.makeText(getContext(), "通道配置已保存并生效", Toast.LENGTH_SHORT).show();
+        Toast.makeText(getContext(), R.string.ch_mgr_saved_toast, Toast.LENGTH_SHORT).show();
         dismiss();
     }
 
@@ -265,11 +265,11 @@ public class ChannelManagementDialog extends Dialog {
 
             if (ch.isOnline()) {
                 holder.statusDot.setBackgroundResource(R.drawable.bg_status_dot_green);
-                holder.tvStatus.setText("在线");
+                holder.tvStatus.setText(R.string.status_online);
                 holder.tvStatus.setTextColor(ContextCompat.getColor(getContext(), R.color.status_green));
             } else {
                 holder.statusDot.setBackgroundResource(R.drawable.bg_status_dot_gray);
-                holder.tvStatus.setText("离线");
+                holder.tvStatus.setText(R.string.status_offline);
                 holder.tvStatus.setTextColor(ContextCompat.getColor(getContext(), R.color.text_secondary));
             }
 

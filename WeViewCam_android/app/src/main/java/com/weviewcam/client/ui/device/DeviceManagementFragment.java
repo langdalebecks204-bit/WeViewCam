@@ -128,7 +128,7 @@ public class DeviceManagementFragment extends Fragment {
 
         TextView tvTitle = view.findViewById(R.id.tv_device_center_title);
         if (tvTitle != null) {
-            tvTitle.setText("监控设备管理中心 (v" + MainActivity.getAppVersionName(requireContext()) + ")");
+            tvTitle.setText(getString(R.string.device_center_title_ver, MainActivity.getAppVersionName(requireContext())));
         }
 
         Button btnLan = view.findViewById(R.id.btn_lan_discovery);
@@ -172,9 +172,9 @@ public class DeviceManagementFragment extends Fragment {
         if (btnAutoRefresh == null || deviceManager == null) return;
         int sec = deviceManager.getRefreshIntervalSec();
         if (sec <= 0) {
-            btnAutoRefresh.setText("定时: 关");
+            btnAutoRefresh.setText(R.string.auto_refresh_off);
         } else {
-            btnAutoRefresh.setText("定时: " + sec + "s");
+            btnAutoRefresh.setText(getString(R.string.auto_refresh_sec, sec));
         }
     }
 
@@ -182,38 +182,40 @@ public class DeviceManagementFragment extends Fragment {
         int currentSec = deviceManager.getRefreshIntervalSec();
         final int[] intervals = new int[]{0, 30, 60, 120, 300, -1};
         String[] options = new String[]{
-                (currentSec == 0 ? "● " : "○ ") + "禁用 (仅手动刷新)",
-                (currentSec == 30 ? "● " : "○ ") + "每 30 秒自动刷新",
-                (currentSec == 60 ? "● " : "○ ") + "每 60 秒自动刷新 (默认)",
-                (currentSec == 120 ? "● " : "○ ") + "每 2 分钟自动刷新",
-                (currentSec == 300 ? "● " : "○ ") + "每 5 分钟自动刷新",
-                "立即刷新所有设备通道状态"
+                (currentSec == 0 ? "● " : "○ ") + getString(R.string.auto_refresh_opt_off),
+                (currentSec == 30 ? "● " : "○ ") + getString(R.string.auto_refresh_opt_30),
+                (currentSec == 60 ? "● " : "○ ") + getString(R.string.auto_refresh_opt_60),
+                (currentSec == 120 ? "● " : "○ ") + getString(R.string.auto_refresh_opt_120),
+                (currentSec == 300 ? "● " : "○ ") + getString(R.string.auto_refresh_opt_300),
+                getString(R.string.auto_refresh_opt_now)
         };
 
         new AlertDialog.Builder(requireContext())
-                .setTitle("定时更新通道在线状态设置")
+                .setTitle(R.string.auto_refresh_title)
                 .setItems(options, (dialog, which) -> {
                     int chosen = intervals[which];
                     if (chosen == -1) {
-                        Toast.makeText(getContext(), "正在全网探测刷新所有设备通道状态...", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(getContext(), R.string.refreshing_all_toast, Toast.LENGTH_SHORT).show();
                         deviceManager.refreshAllDevicesStatus(() -> {
                             loadDevices();
-                            Toast.makeText(getContext(), "设备与通道状态已刷新完成", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(getContext(), R.string.refreshed_all_toast, Toast.LENGTH_SHORT).show();
                         });
                     } else {
                         deviceManager.setRefreshIntervalSec(chosen);
                         updateAutoRefreshBtnText();
-                        String msg = chosen == 0 ? "已关闭定时刷新通道状态" : ("已设置定时刷新通道状态: 每 " + chosen + " 秒");
+                        String msg = chosen == 0
+                                ? getString(R.string.auto_refresh_disabled_toast)
+                                : getString(R.string.auto_refresh_enabled_toast, chosen);
                         Toast.makeText(getContext(), msg, Toast.LENGTH_SHORT).show();
                     }
                 })
-                .setNegativeButton("关闭", null)
+                .setNegativeButton(R.string.close, null)
                 .show();
     }
 
     private void showBackupOptionsDialog() {
         if (deviceList.isEmpty()) {
-            Toast.makeText(getContext(), "当前没有可导出的设备配置", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.no_devices_to_export, Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -222,16 +224,16 @@ public class DeviceManagementFragment extends Fragment {
         final boolean[] checkedItems = new boolean[size];
         for (int i = 0; i < size; i++) {
             DeviceInfo d = deviceList.get(i);
-            deviceNames[i] = d.getName() + " (" + d.getIp() + " | " + d.getChannels().size() + "通道)";
+            deviceNames[i] = d.getName() + " (" + d.getIp() + " | " + d.getChannels().size() + " CH)";
             checkedItems[i] = true;
         }
 
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle("选择要备份导出的设备")
+                .setTitle(R.string.select_devices_export_title)
                 .setMultiChoiceItems(deviceNames, checkedItems, (d, which, isChecked) -> checkedItems[which] = isChecked)
-                .setPositiveButton("下一步", null)
-                .setNeutralButton("全选/反选", null)
-                .setNegativeButton("取消", null)
+                .setPositiveButton(R.string.next_step, null)
+                .setNeutralButton(R.string.select_all_toggle, null)
+                .setNegativeButton(R.string.cancel, null)
                 .create();
 
         dialog.setOnShowListener(dInterface -> {
@@ -244,7 +246,7 @@ public class DeviceManagementFragment extends Fragment {
                     }
                 }
                 if (selected.isEmpty()) {
-                    Toast.makeText(getContext(), "请至少选择一台需要导出的设备！", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getContext(), R.string.select_at_least_one_device, Toast.LENGTH_SHORT).show();
                     return;
                 }
                 dialog.dismiss();
@@ -277,16 +279,16 @@ public class DeviceManagementFragment extends Fragment {
         }
 
         String title = targetDevices.size() == 1
-                ? "备份导出设备 [" + targetDevices.get(0).getName() + "]"
-                : "备份导出 (" + targetDevices.size() + " 台设备)";
+                ? getString(R.string.export_single_title, targetDevices.get(0).getName())
+                : getString(R.string.export_multi_title, targetDevices.size());
 
         String[] options = new String[]{
-                "导出为 Excel 表格 (.xlsx)",
-                "导出为 CSV 表格 (.csv)",
-                "分享 Excel 表格 (微信/QQ/局域网)",
-                "保存为本地 JSON 备份 (.json)",
-                "分享 JSON 备份文件",
-                "复制配置 JSON 到剪贴板"
+                getString(R.string.export_opt_xlsx),
+                getString(R.string.export_opt_csv),
+                getString(R.string.export_opt_share_xlsx),
+                getString(R.string.export_opt_json),
+                getString(R.string.export_opt_share_json),
+                getString(R.string.export_opt_copy_json)
         };
         new AlertDialog.Builder(requireContext())
                 .setTitle(title)
@@ -312,7 +314,7 @@ public class DeviceManagementFragment extends Fragment {
                         copyBackupToClipboard(targetDevices);
                     }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -323,10 +325,10 @@ public class DeviceManagementFragment extends Fragment {
             if (cm != null) {
                 android.content.ClipData clip = android.content.ClipData.newPlainText("WeViewCam Backup", json);
                 cm.setPrimaryClip(clip);
-                Toast.makeText(getContext(), "已将 " + targetDevices.size() + " 台设备配置 JSON 复制到剪贴板！可以直接发送给电脑", Toast.LENGTH_LONG).show();
+                Toast.makeText(getContext(), getString(R.string.copied_json_toast, targetDevices.size()), Toast.LENGTH_LONG).show();
             }
         } catch (Exception e) {
-            Toast.makeText(getContext(), "复制失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), getString(R.string.copy_failed_toast, e.getMessage()), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -337,7 +339,7 @@ public class DeviceManagementFragment extends Fragment {
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
             try (OutputStream os = requireContext().getContentResolver().openOutputStream(uri, "rwt")) {
                 if (os == null) {
-                    throw new java.io.IOException("无法打开目标文件输出流");
+                    throw new java.io.IOException(getString(R.string.cannot_open_output_stream));
                 }
                 os.write(bytes);
                 os.flush();
@@ -347,9 +349,9 @@ public class DeviceManagementFragment extends Fragment {
                     } catch (Exception ignored) {}
                 }
             }
-            Toast.makeText(getContext(), "选定的 " + target.size() + " 台设备配置已成功保存到文件 (大小: " + bytes.length + " 字节)", Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.backup_saved_toast, target.size(), bytes.length), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            Toast.makeText(getContext(), "保存备份失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.save_backup_failed, e.getMessage()), Toast.LENGTH_LONG).show();
         } finally {
             pendingExportDevices = null;
         }
@@ -387,24 +389,24 @@ public class DeviceManagementFragment extends Fragment {
             shareIntent.setType("application/json");
             shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
             String title = targetDevices.size() == 1
-                    ? "WeViewCam 设备配置备份 - " + targetDevices.get(0).getName()
-                    : "WeViewCam 设备配置备份 (" + targetDevices.size() + "台)";
+                    ? getString(R.string.share_backup_subject_single, targetDevices.get(0).getName())
+                    : getString(R.string.share_backup_subject_multi, targetDevices.size());
             shareIntent.putExtra(Intent.EXTRA_SUBJECT, title);
             shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(shareIntent, "分享设备配置备份"));
+            startActivity(Intent.createChooser(shareIntent, getString(R.string.share_backup_chooser)));
         } catch (Exception e) {
-            Toast.makeText(getContext(), "分享失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.share_failed_toast, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }
 
     private void showImportOptionsDialog() {
         String[] options = new String[]{
-                "选择文件导入 (.xlsx / .csv / .json)",
-                "保存 Excel 批量导入模板 (.xlsx)",
-                "分享 Excel 导入模板 (微信/QQ)"
+                getString(R.string.import_opt_file),
+                getString(R.string.import_opt_save_tpl),
+                getString(R.string.import_opt_share_tpl)
         };
         new AlertDialog.Builder(requireContext())
-                .setTitle("批量导入与模板")
+                .setTitle(R.string.import_title)
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
                         importDocumentLauncher.launch(new String[]{
@@ -421,7 +423,7 @@ public class DeviceManagementFragment extends Fragment {
                         shareXlsxFile(null, true);
                     }
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -430,18 +432,18 @@ public class DeviceManagementFragment extends Fragment {
             List<DeviceInfo> target = pendingExportDevices != null ? pendingExportDevices : deviceList;
             try (OutputStream os = requireContext().getContentResolver().openOutputStream(uri, "rwt")) {
                 if (os == null) {
-                    throw new java.io.IOException("无法打开目标文件输出流");
+                    throw new java.io.IOException(getString(R.string.cannot_open_output_stream));
                 }
                 if (isTemplate) {
                     DeviceExcelHelper.generateTemplateXlsx(os);
-                    Toast.makeText(getContext(), "Excel 导入模板已保存", Toast.LENGTH_LONG).show();
+                    Toast.makeText(getContext(), R.string.tpl_saved_toast, Toast.LENGTH_LONG).show();
                 } else {
                     DeviceExcelHelper.exportDevicesToXlsx(target, os);
-                    Toast.makeText(getContext(), "已成功导出 " + target.size() + " 台设备到 Excel (.xlsx)", Toast.LENGTH_LONG).show();
+                    Toast.makeText(getContext(), getString(R.string.xlsx_exported_toast, target.size()), Toast.LENGTH_LONG).show();
                 }
             }
         } catch (Exception e) {
-            Toast.makeText(getContext(), "导出 Excel 失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.xlsx_export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
         } finally {
             pendingExportDevices = null;
         }
@@ -452,13 +454,13 @@ public class DeviceManagementFragment extends Fragment {
             List<DeviceInfo> target = pendingExportDevices != null ? pendingExportDevices : deviceList;
             try (OutputStream os = requireContext().getContentResolver().openOutputStream(uri, "rwt")) {
                 if (os == null) {
-                    throw new java.io.IOException("无法打开目标文件输出流");
+                    throw new java.io.IOException(getString(R.string.cannot_open_output_stream));
                 }
                 DeviceExcelHelper.exportDevicesToCsv(target, os);
             }
-            Toast.makeText(getContext(), "已成功导出 " + target.size() + " 台设备到 CSV", Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.csv_exported_toast, target.size()), Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            Toast.makeText(getContext(), "导出 CSV 失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.csv_export_failed, e.getMessage()), Toast.LENGTH_LONG).show();
         } finally {
             pendingExportDevices = null;
         }
@@ -487,18 +489,18 @@ public class DeviceManagementFragment extends Fragment {
             Intent shareIntent = new Intent(Intent.ACTION_SEND);
             shareIntent.setType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             shareIntent.putExtra(Intent.EXTRA_STREAM, contentUri);
-            shareIntent.putExtra(Intent.EXTRA_SUBJECT, isTemplate ? "WeViewCam 设备导入模板" : "WeViewCam 设备列表 Excel");
+            shareIntent.putExtra(Intent.EXTRA_SUBJECT, getString(isTemplate ? R.string.share_tpl_subject : R.string.share_xlsx_subject));
             shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(shareIntent, isTemplate ? "分享导入模板" : "分享 Excel 设备表"));
+            startActivity(Intent.createChooser(shareIntent, getString(isTemplate ? R.string.share_tpl_chooser : R.string.share_xlsx_chooser)));
         } catch (Exception e) {
-            Toast.makeText(getContext(), "分享失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.share_failed_toast, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }
 
     private void readBackupFromUri(Uri uri) {
         try (InputStream is = requireContext().getContentResolver().openInputStream(uri)) {
             if (is == null) {
-                throw new java.io.IOException("无法读取文件");
+                throw new java.io.IOException(getString(R.string.cannot_read_file));
             }
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
@@ -528,25 +530,23 @@ public class DeviceManagementFragment extends Fragment {
             }
 
             if (parsed == null || parsed.isEmpty()) {
-                Toast.makeText(getContext(), "文件中未识别到有效设备配置，请核对格式 (.xlsx/.csv/.json)", Toast.LENGTH_LONG).show();
+                Toast.makeText(getContext(), R.string.no_valid_devices_in_file, Toast.LENGTH_LONG).show();
                 return;
             }
 
             showImportModeDialog(parsed);
         } catch (Throwable e) {
-            Toast.makeText(getContext(), "读取导入文件失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.read_import_failed, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }
 
     private void showImportModeDialog(List<DeviceInfo> newDevices) {
         new AlertDialog.Builder(requireContext())
-                .setTitle("导入设备配置")
-                .setMessage("成功识别到 " + newDevices.size() + " 台设备配置。\n请选择导入策略：\n\n" +
-                        "【增量合并】：若已存在相同设备则更新覆盖，新设备自动追加（推荐）。\n" +
-                        "【完全覆盖】：清空当前所有设备，完全替换为备份文件内容。")
-                .setPositiveButton("增量合并", (dialog, which) -> executeImport(newDevices, false))
-                .setNeutralButton("完全覆盖", (dialog, which) -> executeImport(newDevices, true))
-                .setNegativeButton("取消", null)
+                .setTitle(R.string.import_mode_title)
+                .setMessage(getString(R.string.import_mode_msg, newDevices.size()))
+                .setPositiveButton(R.string.import_mode_merge, (dialog, which) -> executeImport(newDevices, false))
+                .setNeutralButton(R.string.import_mode_overwrite, (dialog, which) -> executeImport(newDevices, true))
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
@@ -554,9 +554,9 @@ public class DeviceManagementFragment extends Fragment {
         try {
             int count = deviceManager.importDevices(newDevices, overwriteAll);
             loadDevices();
-            Toast.makeText(getContext(), "成功导入并生效 " + count + " 台设备", Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.import_success_toast, count), Toast.LENGTH_LONG).show();
         } catch (Throwable e) {
-            Toast.makeText(getContext(), "导入设备失败: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            Toast.makeText(getContext(), getString(R.string.import_failed_toast, e.getMessage()), Toast.LENGTH_LONG).show();
         }
     }
 
@@ -570,7 +570,7 @@ public class DeviceManagementFragment extends Fragment {
         new DeviceEditDialog(requireContext(), null, device -> {
             deviceManager.addDevice(device);
             loadDevices();
-            Toast.makeText(getContext(), "设备添加成功", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.device_added_toast, Toast.LENGTH_SHORT).show();
         }).show();
     }
 
@@ -578,7 +578,7 @@ public class DeviceManagementFragment extends Fragment {
         new DeviceEditDialog(requireContext(), device, updated -> {
             deviceManager.updateDevice(updated);
             loadDevices();
-            Toast.makeText(getContext(), "设备配置已更新", Toast.LENGTH_SHORT).show();
+            Toast.makeText(getContext(), R.string.device_updated_toast, Toast.LENGTH_SHORT).show();
         }).show();
     }
 
@@ -592,20 +592,20 @@ public class DeviceManagementFragment extends Fragment {
 
     private void confirmDeleteDevice(DeviceInfo device) {
         new AlertDialog.Builder(requireContext())
-                .setTitle("删除设备确认")
-                .setMessage("确定要删除监控设备 [" + device.getName() + "] 吗？")
-                .setPositiveButton("删除", (dialog, which) -> {
+                .setTitle(R.string.delete_device_title)
+                .setMessage(getString(R.string.delete_device_msg, device.getName()))
+                .setPositiveButton(R.string.delete, (dialog, which) -> {
                     deviceManager.deleteDevice(device.getDeviceId());
                     loadDevices();
-                    Toast.makeText(getContext(), "设备已删除", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getContext(), R.string.device_deleted_toast, Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("取消", null)
+                .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
     private void testConnection(DeviceInfo device) {
         ProgressDialog progressDialog = new ProgressDialog(requireContext());
-        progressDialog.setMessage("正在连接设备 " + device.getIp() + " 并探测通道...");
+        progressDialog.setMessage(getString(R.string.testing_connection_msg, device.getIp()));
         progressDialog.setCancelable(false);
         progressDialog.show();
 
@@ -613,9 +613,9 @@ public class DeviceManagementFragment extends Fragment {
             progressDialog.dismiss();
             loadDevices();
             new AlertDialog.Builder(requireContext())
-                    .setTitle(success ? "连接测试成功" : "连接测试失败")
+                    .setTitle(success ? R.string.test_conn_success_title : R.string.test_conn_fail_title)
                     .setMessage(message)
-                    .setPositiveButton("确定", null)
+                    .setPositiveButton(R.string.ok, null)
                     .show();
         });
     }
@@ -633,16 +633,16 @@ public class DeviceManagementFragment extends Fragment {
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             DeviceInfo dev = deviceList.get(position);
             holder.tvName.setText(dev.getName() != null ? dev.getName() : dev.getIp());
-            holder.tvProtocol.setText(dev.getProtocol() != null ? dev.getProtocol().getDisplayName() : "未知协议");
+            holder.tvProtocol.setText(dev.getProtocol() != null ? dev.getProtocol().getDisplayName() : getString(R.string.unknown_protocol));
 
             boolean connected = dev.isConnected();
-            holder.tvStatus.setText(connected ? "在线" : "未连接");
+            holder.tvStatus.setText(connected ? R.string.status_online : R.string.status_disconnected);
             holder.tvStatus.setBackgroundResource(connected ? R.drawable.bg_badge_online : R.drawable.bg_badge_offline);
 
-            holder.tvEndpoint.setText("IP: " + dev.getIp() + ":" + dev.getPort() + " (用户: " + dev.getUsername() + ")");
+            holder.tvEndpoint.setText(getString(R.string.device_endpoint_fmt, dev.getIp(), dev.getPort(), dev.getUsername()));
             int total = dev.getChannels().size();
             int enabled = dev.getEnabledChannels().size();
-            holder.tvChannels.setText("通道数: " + total + " 个通道 (已启用 " + enabled + " 个)");
+            holder.tvChannels.setText(getString(R.string.device_channels_fmt, total, enabled));
 
             holder.btnTest.setOnClickListener(v -> testConnection(dev));
             holder.btnChannels.setOnClickListener(v -> showChannelManagementDialog(dev));

@@ -110,14 +110,14 @@ public class SurveillanceSurfaceView extends FrameLayout implements SurfaceHolde
         tvTitle = new TextView(context);
         tvTitle.setTextColor(Color.WHITE);
         tvTitle.setTextSize(13f);
-        tvTitle.setText("无通道");
+        tvTitle.setText(R.string.surface_no_channel);
         LayoutParams titleLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         osdLayout.addView(tvTitle, titleLp);
 
         tvStatus = new TextView(context);
         tvStatus.setTextColor(Color.parseColor("#8b949e"));
         tvStatus.setTextSize(12f);
-        tvStatus.setText("空闲");
+        tvStatus.setText(R.string.surface_idle);
         LayoutParams statusLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
         statusLp.gravity = android.view.Gravity.END;
         osdLayout.addView(tvStatus, statusLp);
@@ -317,20 +317,20 @@ public class SurveillanceSurfaceView extends FrameLayout implements SurfaceHolde
 
     private void updateOsdText() {
         if (tvTitle == null || tvStatus == null) return;
-        String prefix = (viewportIndex >= 0) ? ("【视口 " + (viewportIndex + 1) + "】 ") : "";
+        String prefix = (viewportIndex >= 0) ? getContext().getString(R.string.surface_vp_prefix, viewportIndex + 1) : "";
         if (channelInfo != null) {
-            String onlineStr = channelInfo.isOnline() ? " [在线]" : " [离线]";
+            String onlineStr = " [" + getContext().getString(channelInfo.isOnline() ? R.string.status_online : R.string.status_offline) + "]";
             tvTitle.setText(prefix + channelInfo.getName() + onlineStr);
             if (playHandle >= 0) {
-                tvStatus.setText("正在播放");
+                tvStatus.setText(R.string.surface_playing);
                 tvStatus.setTextColor(ContextCompat.getColor(getContext(), R.color.status_green));
             } else {
-                tvStatus.setText(channelInfo.isOnline() ? "在线 (待播放)" : "离线");
+                tvStatus.setText(channelInfo.isOnline() ? R.string.surface_online_ready : R.string.status_offline);
                 tvStatus.setTextColor(ContextCompat.getColor(getContext(), R.color.text_secondary));
             }
         } else {
-            tvTitle.setText(prefix + "未分配通道");
-            tvStatus.setText("空闲");
+            tvTitle.setText(prefix + getContext().getString(R.string.surface_unassigned));
+            tvStatus.setText(R.string.surface_idle);
             tvStatus.setTextColor(ContextCompat.getColor(getContext(), R.color.text_secondary));
         }
     }

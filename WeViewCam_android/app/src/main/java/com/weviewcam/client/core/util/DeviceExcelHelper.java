@@ -231,23 +231,23 @@ public class DeviceExcelHelper {
         Map<String, Integer> map = new HashMap<>();
         for (int i = 0; i < row.size(); i++) {
             String h = safe(row.get(i)).replace("*", "").trim().toLowerCase(Locale.ROOT);
-            if (h.contains("设备名称") || h.equals("name") || h.equals("device_name")) {
+            if (h.contains("设备名称") || h.equals("name") || h.equals("device_name") || h.equals("device name")) {
                 map.put("name", i);
-            } else if (h.contains("设备ip") || h.equals("ip") || h.contains("ip地址")) {
+            } else if (h.contains("设备ip") || h.equals("ip") || h.contains("ip地址") || h.equals("device ip") || h.equals("ip address")) {
                 map.put("ip", i);
             } else if (h.contains("rtsp")) {
                 map.put("rtsp_port", i);
-            } else if (h.contains("端口") || h.equals("port")) {
+            } else if (h.contains("端口") || h.equals("port") || h.equals("sdk port")) {
                 map.put("port", i);
             } else if (h.contains("协议") || h.equals("protocol")) {
                 map.put("protocol", i);
-            } else if (h.contains("账号") || h.contains("用户") || h.equals("username")) {
+            } else if (h.contains("账号") || h.contains("用户") || h.equals("username") || h.equals("user")) {
                 map.put("username", i);
             } else if (h.contains("密码") || h.equals("password")) {
                 map.put("password", i);
-            } else if (h.contains("通道号") || h.equals("channel_no")) {
+            } else if (h.contains("通道号") || h.equals("channel_no") || h.startsWith("channel no")) {
                 map.put("channel_no", i);
-            } else if (h.contains("通道名称") || h.equals("channel_name")) {
+            } else if (h.contains("通道名称") || h.equals("channel_name") || h.startsWith("channel name")) {
                 map.put("channel_name", i);
             } else if (h.contains("启用") || h.equals("enabled")) {
                 map.put("enabled", i);

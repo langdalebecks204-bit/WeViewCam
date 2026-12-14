@@ -18,7 +18,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="选择监控通道"
+            android:text="@string/picker_title"
             android:textColor="@color/text_primary"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -37,7 +37,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="提示：未启用的通道不在此显示；长按通道可快速重命名"
+        android:text="@string/picker_tip"
         android:textColor="@color/text_secondary"
         android:textSize="11sp" />
 
@@ -65,7 +65,7 @@
         android:layout_width="match_parent"
         android:layout_height="120dp"
         android:gravity="center"
-        android:text="暂无可用设备或通道\n请在设备管理中添加并连接NVR"
+        android:text="@string/picker_empty"
         android:textColor="@color/text_secondary"
         android:textSize="14sp"
         android:visibility="gone" />
@@ -82,7 +82,7 @@
         android:id="@+id/btn_dialog_close"
         android:layout_width="match_parent"
         android:layout_height="36dp"
-        android:text="关闭"
+        android:text="@string/close"
         style="@style/SurveillanceButton" />
 
 </LinearLayout>

@@ -14,7 +14,7 @@
             android:id="@+id/tv_dialog_title"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="配置监控设备"
+            android:text="@string/config_device_title"
             android:textColor="@color/text_primary"
             android:textSize="18sp"
             android:textStyle="bold"
@@ -23,7 +23,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="设备名称"
+            android:text="@string/device_name"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
@@ -31,7 +31,7 @@
             android:id="@+id/et_device_name"
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:hint="例如: 海康威视大门球机"
+            android:hint="@string/device_name_hint"
             android:textColor="@color/text_primary"
             android:textColorHint="@color/text_muted"
             android:background="@drawable/bg_control_button"
@@ -44,7 +44,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="通信协议"
+            android:text="@string/device_protocol"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
 
@@ -72,7 +72,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="IP 地址"
+                    android:text="@string/device_ip"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -100,7 +100,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="SDK 端口"
+                    android:text="@string/device_port_short"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -136,7 +136,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="用户名"
+                    android:text="@string/username_short"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -165,7 +165,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="密码"
+                    android:text="@string/password_short"
                     android:textColor="@color/text_secondary"
                     android:textSize="12sp" />
 
@@ -173,7 +173,7 @@
                     android:id="@+id/et_device_pass"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
-                    android:hint="密码"
+                    android:hint="@string/password_short"
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_muted"
                     android:background="@drawable/bg_control_button"
@@ -195,7 +195,7 @@
                 android:id="@+id/btn_dialog_cancel"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
-                android:text="取消"
+                android:text="@string/cancel"
                 style="@style/SurveillanceButton" />
 
             <Button
@@ -203,7 +203,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
                 android:layout_marginStart="8dp"
-                android:text="保存配置"
+                android:text="@string/save_config"
                 style="@style/SurveillanceAccentButton" />
         </LinearLayout>
 
