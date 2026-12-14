@@ -11,7 +11,7 @@ import sys
 import shutil
 import tarfile
 
-VERSION = "26.12.004"
+VERSION = "26.12.005"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, "..", ".."))
 OPEN_DIR = os.path.abspath(os.path.join(SCRIPT_DIR, ".."))
@@ -29,7 +29,7 @@ EXCLUDE_EXTENSIONS = {
 }
 
 INCLUDED_TOP_ITEMS = [
-    "core", "adapters", "ui", "config_template", "sdk", "tests",
+    "core", "adapters", "ui", "locales", "config_template", "sdk", "tests",
     "main.py", "requirements.txt", "install.sh", "run.sh", "icon.png", "README.md"
 ]
 

@@ -12,9 +12,10 @@ from PyQt5.QtGui import QIcon, QPixmap, QKeySequence
 from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QStackedWidget, QPushButton, QLabel, QFrame,
-    QSplitter, QStatusBar, QMessageBox, QShortcut, QApplication
+    QSplitter, QStatusBar, QMessageBox, QShortcut, QApplication, QComboBox
 )
 from core import __version__
+from core.i18n import tr, set_language, get_language_mode, get_language_signal
 from core.device_manager import DeviceManager
 from core.player_controller import PlayerController
 from core.system_monitor import SystemMonitor, format_metrics_text
@@ -32,8 +33,8 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        platform_name = "Windows x64" if sys.platform.startswith("win") else "Linux x86_64"
-        self.setWindowTitle(f"WeViewCam - 智能视频监控平台 v{__version__} ({platform_name})")
+        self._platform_name = "Windows x64" if sys.platform.startswith("win") else "Linux x86_64"
+        self.setWindowTitle(tr("main.window_title", version=__version__, platform=self._platform_name))
         self.resize(1280, 800)
         self.setMinimumSize(960, 600)
 
@@ -69,6 +70,7 @@ class MainWindow(QMainWindow):
         self._init_ui()
         self._init_fullscreen_overlay_and_shortcuts()
         self._init_clock_timer()
+        get_language_signal().connect(self.retranslate_ui)
         QTimer.singleShot(30, self._post_show_init)
 
     def _init_ui(self):
@@ -104,8 +106,8 @@ class MainWindow(QMainWindow):
         top_layout.addSpacing(24)
 
         # Nav Switcher Buttons
-        from ui.icons import apply_icon
-        self.btn_nav_live = QPushButton(" 实时监控", top_bar)
+        from ui.icons import apply_icon, svg_icon
+        self.btn_nav_live = QPushButton(tr("main.nav_live"), top_bar)
         apply_icon(self.btn_nav_live, "video", "#60A5FA", 15)
         self.btn_nav_live.setProperty("class", "navBtn")
         self.btn_nav_live.setCheckable(True)
@@ -113,7 +115,7 @@ class MainWindow(QMainWindow):
         self.btn_nav_live.clicked.connect(lambda: self.switch_view(0))
         top_layout.addWidget(self.btn_nav_live)
 
-        self.btn_nav_playback = QPushButton(" 录像回放", top_bar)
+        self.btn_nav_playback = QPushButton(tr("main.nav_playback"), top_bar)
         apply_icon(self.btn_nav_playback, "history", "#94A3B8", 15)
         self.btn_nav_playback.setProperty("class", "navBtn")
         self.btn_nav_playback.setCheckable(True)
@@ -121,6 +123,35 @@ class MainWindow(QMainWindow):
         top_layout.addWidget(self.btn_nav_playback)
 
         top_layout.addStretch()
+
+        # Language Switcher (Auto / zh_CN / en_US)
+        self.combo_lang = QComboBox(top_bar)
+        self.combo_lang.setToolTip(tr("main.lang_tooltip"))
+        globe_icon = svg_icon("globe", "#60A5FA", 14)
+        self.combo_lang.addItem(globe_icon, tr("common.lang_auto"), "auto")
+        self.combo_lang.addItem(globe_icon, tr("common.lang_zh"), "zh_CN")
+        self.combo_lang.addItem(globe_icon, tr("common.lang_en"), "en_US")
+        cur_mode = get_language_mode()
+        idx_mode = self.combo_lang.findData(cur_mode)
+        if idx_mode >= 0:
+            self.combo_lang.setCurrentIndex(idx_mode)
+        self.combo_lang.setStyleSheet("""
+            QComboBox {
+                background-color: #1A253D;
+                color: #CBD5E1;
+                border: 1px solid #334155;
+                border-radius: 6px;
+                padding: 3px 10px;
+                font-size: 12px;
+                min-width: 118px;
+            }
+            QComboBox:hover { border-color: #60A5FA; }
+            QComboBox::drop-down { border: none; width: 18px; }
+        """)
+        self.combo_lang.currentIndexChanged.connect(self._on_language_combo_changed)
+        top_layout.addWidget(self.combo_lang)
+
+        top_layout.addSpacing(12)
 
         # Clock
         self.lbl_clock = QLabel("", top_bar)
@@ -172,9 +203,9 @@ class MainWindow(QMainWindow):
         # 3. Status Bar
         self.status_bar = QStatusBar(self)
         self.setStatusBar(self.status_bar)
-        self.status_bar.showMessage("就绪 | 支持海康威视、大华、ONVIF 多厂商监控对接")
+        self.status_bar.showMessage(tr("main.status_ready"))
 
-        self.lbl_sys_perf = QLabel("CPU -- | 内存 -- | GPU -- | 0 路解码", self.status_bar)
+        self.lbl_sys_perf = QLabel(tr("main.sys_perf_init"), self.status_bar)
         self.lbl_sys_perf.setStyleSheet(
             "color: #94A3B8; font-size: 12px; font-family: 'JetBrains Mono', 'Consolas', monospace; padding: 0 8px;"
         )
@@ -248,7 +279,7 @@ class MainWindow(QMainWindow):
         """Play channel in active slot."""
         self.switch_view(0)
         self.live_view.play_channel_in_slot(device_id, channel_no, channel_name)
-        self.status_bar.showMessage(f"已请求播放: {channel_name} (通道 {channel_no})", 3000)
+        self.status_bar.showMessage(tr("main.status_play_requested", channel_name=channel_name, channel_no=channel_no), 3000)
 
     def _on_device_double_clicked(self, device_id: str):
         """Batch-load enabled channels of the double-clicked device up to current split count."""
@@ -257,16 +288,16 @@ class MainWindow(QMainWindow):
         if not dev:
             return
         if not dev.channels:
-            self.status_bar.showMessage(f"设备 [{dev.name}] 暂无可用通道或连接失败", 3000)
+            self.status_bar.showMessage(tr("main.status_device_no_channels", name=dev.name), 3000)
             return
         loaded = self.live_view.play_device_channels(device_id, dev.channels)
         if loaded > 0:
             self.status_bar.showMessage(
-                f"已为设备 [{dev.name}] 批量加载 {loaded} 路通道到 {self.live_view.current_layout_count} 分屏",
+                tr("main.status_device_batch_loaded", name=dev.name, loaded=loaded, layout=self.live_view.current_layout_count),
                 4000,
             )
         else:
-            self.status_bar.showMessage(f"设备 [{dev.name}] 没有已启用的通道", 3000)
+            self.status_bar.showMessage(tr("main.status_device_no_enabled_channels", name=dev.name), 3000)
 
     def _show_add_device_dialog(self):
         dlg = DeviceDialog(self.device_manager, parent=self)
@@ -274,7 +305,7 @@ class MainWindow(QMainWindow):
             self.device_tree.refresh_devices()
             if getattr(self, "playback_view", None) is not None:
                 self.playback_view.refresh_devices_combo()
-            self.status_bar.showMessage("成功添加新监控设备", 3000)
+            self.status_bar.showMessage(tr("main.status_device_added"), 3000)
 
     def _show_edit_device_dialog(self, device_id: str):
         dev = self.device_manager.get_device(device_id)
@@ -285,14 +316,14 @@ class MainWindow(QMainWindow):
             self.device_tree.refresh_devices()
             if getattr(self, "playback_view", None) is not None:
                 self.playback_view.refresh_devices_combo()
-            self.status_bar.showMessage(f"已更新设备 [{dev.name}]", 3000)
+            self.status_bar.showMessage(tr("main.status_device_updated", name=dev.name), 3000)
 
     def _on_delete_device(self, device_id: str):
         self.device_manager.remove_device(device_id)
         self.device_tree.refresh_devices()
         if getattr(self, "playback_view", None) is not None:
             self.playback_view.refresh_devices_combo()
-        self.status_bar.showMessage("已删除设备", 3000)
+        self.status_bar.showMessage(tr("main.status_device_deleted"), 3000)
 
     def _init_fullscreen_overlay_and_shortcuts(self):
         """Initialize global F11/Esc shortcuts and floating exit-fullscreen button."""
@@ -304,7 +335,7 @@ class MainWindow(QMainWindow):
         self._shortcut_esc.setContext(Qt.WindowShortcut)
         self._shortcut_esc.activated.connect(self.exit_video_fullscreen)
 
-        self._exit_fs_btn = QPushButton("✕ 退出全屏 (Esc)")
+        self._exit_fs_btn = QPushButton(tr("main.exit_fullscreen"))
         self._exit_fs_btn.setWindowFlags(
             Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
         )
@@ -407,6 +438,39 @@ class MainWindow(QMainWindow):
             self.live_view._refresh_active_slots(self.live_view.current_layout_count)
             if self.live_view.is_single_maximized:
                 self.live_view._reopen_slot_if_playing(self.live_view.active_slot_id)
+
+    def _on_language_combo_changed(self, index: int):
+        mode = self.combo_lang.itemData(index)
+        if mode:
+            set_language(mode, persist=True)
+
+    def retranslate_ui(self, _lang: str = ""):
+        """Retranslate MainWindow and all child views immediately on language change."""
+        self.setWindowTitle(tr("main.window_title", version=__version__, platform=self._platform_name))
+        self.btn_nav_live.setText(tr("main.nav_live"))
+        self.btn_nav_playback.setText(tr("main.nav_playback"))
+
+        if hasattr(self, "combo_lang"):
+            self.combo_lang.blockSignals(True)
+            self.combo_lang.setToolTip(tr("main.lang_tooltip"))
+            auto_idx = self.combo_lang.findData("auto")
+            if auto_idx >= 0:
+                self.combo_lang.setItemText(auto_idx, tr("common.lang_auto"))
+            self.combo_lang.blockSignals(False)
+
+        if hasattr(self, "_exit_fs_btn"):
+            self._exit_fs_btn.setText(tr("main.exit_fullscreen"))
+            self._position_exit_fs_button()
+
+        self.status_bar.showMessage(tr("main.status_ready"))
+        self._update_clock()
+
+        for child in (getattr(self, "device_tree", None), getattr(self, "live_view", None), getattr(self, "playback_view", None)):
+            if child is not None and hasattr(child, "retranslate_ui"):
+                try:
+                    child.retranslate_ui()
+                except Exception as e:
+                    logger.debug(f"retranslate_ui child error: {e}")
 
     def closeEvent(self, event):
         """Clean up on window close."""

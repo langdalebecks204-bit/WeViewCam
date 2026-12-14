@@ -39,15 +39,16 @@ class SystemMetrics:
 
 def format_metrics_text(metrics: SystemMetrics, active_streams: int = 0) -> str:
     """Format compact status-bar text for CPU, memory, GPU, and active decode streams."""
+    from core.i18n import tr
     parts = [
         f"CPU {metrics.cpu_percent:.0f}%",
-        f"内存 {metrics.proc_mem_mb:.0f}MB",
+        f"{tr('sysmon.mem')} {metrics.proc_mem_mb:.0f}MB",
     ]
     if metrics.gpu_percent is not None:
         parts.append(f"GPU {metrics.gpu_percent:.0f}%")
     else:
         parts.append("GPU --")
-    parts.append(f"{active_streams} 路解码")
+    parts.append(tr("sysmon.streams", count=active_streams))
     return " | ".join(parts)
 
 

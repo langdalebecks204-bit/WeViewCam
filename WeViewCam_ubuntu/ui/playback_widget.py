@@ -22,6 +22,7 @@ from core.player_controller import PlayerController
 from core.device_manager import DeviceManager
 from core.base_adapter import RecordSegment, PlaybackCommand
 from core.logger import get_logger
+from core.i18n import tr, msg_box_exec
 from ui.device_tree_widget import icon_online, icon_offline, icon_disconnected
 
 logger = get_logger("PlaybackWidget")
@@ -66,12 +67,13 @@ class PlaybackWidget(QWidget):
         left_layout.setContentsMargins(10, 10, 10, 10)
         left_layout.setSpacing(8)
 
-        left_title = QLabel("录像条件检索", left_panel)
-        left_title.setStyleSheet("color: #60A5FA; font-weight: bold; font-size: 14px;")
-        left_layout.addWidget(left_title)
+        self.left_title = QLabel(tr("playback.left_title"), left_panel)
+        self.left_title.setStyleSheet("color: #60A5FA; font-weight: bold; font-size: 14px;")
+        left_layout.addWidget(self.left_title)
 
         # Device selector
-        left_layout.addWidget(QLabel("选择监控设备:", left_panel))
+        self.lbl_select_dev = QLabel(tr("playback.select_device"), left_panel)
+        left_layout.addWidget(self.lbl_select_dev)
         self.combo_device = QComboBox(left_panel)
         self.combo_device.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.combo_device.setMinimumContentsLength(12)
@@ -79,21 +81,23 @@ class PlaybackWidget(QWidget):
         left_layout.addWidget(self.combo_device)
 
         # Channel selector
-        left_layout.addWidget(QLabel("选择监控通道:", left_panel))
+        self.lbl_select_ch = QLabel(tr("playback.select_channel"), left_panel)
+        left_layout.addWidget(self.lbl_select_ch)
         self.combo_channel = QComboBox(left_panel)
         self.combo_channel.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.combo_channel.setMinimumContentsLength(12)
         left_layout.addWidget(self.combo_channel)
 
         # Date picker
-        left_layout.addWidget(QLabel("检索日期:", left_panel))
+        self.lbl_search_date = QLabel(tr("playback.search_date"), left_panel)
+        left_layout.addWidget(self.lbl_search_date)
         self.date_picker = QDateEdit(left_panel)
         self.date_picker.setCalendarPopup(True)
         self.date_picker.setDate(date.today())
         left_layout.addWidget(self.date_picker)
 
         # Search button
-        self.btn_search = QPushButton(" 检索历史录像", left_panel)
+        self.btn_search = QPushButton(tr("playback.btn_search"), left_panel)
         apply_icon(self.btn_search, "search", "#FFFFFF", 14)
         self.btn_search.setProperty("class", "primaryBtn")
         self.btn_search.setMinimumHeight(30)
@@ -101,12 +105,17 @@ class PlaybackWidget(QWidget):
         left_layout.addWidget(self.btn_search)
 
         left_layout.addSpacing(6)
-        left_layout.addWidget(QLabel("录像片段列表 (双击播放):", left_panel))
+        self.lbl_record_list = QLabel(tr("playback.record_list_label"), left_panel)
+        left_layout.addWidget(self.lbl_record_list)
 
         # Records Tree (Flat multi-column table view, 100% crash-free on Python 3.12)
         self.record_table = QTreeWidget(left_panel)
         self.record_table.setColumnCount(3)
-        self.record_table.setHeaderLabels(["开始时间", "结束时间", "大小(MB)"])
+        self.record_table.setHeaderLabels([
+            tr("playback.col_start"),
+            tr("playback.col_end"),
+            tr("playback.col_size"),
+        ])
         self.record_table.setRootIsDecorated(False)
         self.record_table.setAllColumnsShowFocus(True)
         self.record_table.header().setSectionResizeMode(QHeaderView.Stretch)
@@ -123,8 +132,8 @@ class PlaybackWidget(QWidget):
 
         # Video Viewport
         self.video_slot = VideoWidget(slot_id=self.playback_slot_id, parent=right_panel)
-        self.video_slot.title_label.setText("录像回放窗口")
-        self.video_slot.status_label.setText("未开始回放")
+        self.video_slot.title_label.setText(tr("playback.video_window_title"))
+        self.video_slot.status_label.setText(tr("playback.video_idle"))
         self.video_slot.double_clicked.connect(self._toggle_fullscreen_playback)
         self.video_slot.resized.connect(
             lambda sid: QTimer.singleShot(80, lambda: self.player_controller.refresh_slot(sid, win_id=self.video_slot.get_win_id()))
@@ -134,19 +143,21 @@ class PlaybackWidget(QWidget):
         # Timeline Zoom Bar
         zoom_bar = QHBoxLayout()
         zoom_bar.setContentsMargins(6, 0, 6, 0)
-        lbl_zoom = QLabel("时间轴精度:", right_panel)
-        lbl_zoom.setStyleSheet("color: #94A3B8; font-size: 12px;")
-        zoom_bar.addWidget(lbl_zoom)
+        self.lbl_zoom = QLabel(tr("playback.zoom_label"), right_panel)
+        self.lbl_zoom.setStyleSheet("color: #94A3B8; font-size: 12px;")
+        zoom_bar.addWidget(self.lbl_zoom)
 
-        for text, hours in [("24小时", 24.0), ("12小时", 12.0), ("4小时", 4.0), ("1小时", 1.0)]:
-            btn = QPushButton(text, right_panel)
+        self._zoom_buttons = []
+        for key, hours in [("playback.zoom_24h", 24.0), ("playback.zoom_12h", 12.0), ("playback.zoom_4h", 4.0), ("playback.zoom_1h", 1.0)]:
+            btn = QPushButton(tr(key), right_panel)
             btn.setFixedSize(62, 24)
             btn.setStyleSheet("font-size: 11px; padding: 0 4px;")
             btn.clicked.connect(lambda _, h=hours: self.timeline.set_zoom_duration(h))
+            self._zoom_buttons.append((btn, key))
             zoom_bar.addWidget(btn)
 
         zoom_bar.addStretch()
-        self.lbl_time_display = QLabel("当前时间: 00:00:00", right_panel)
+        self.lbl_time_display = QLabel(tr("playback.current_time", time="00:00:00"), right_panel)
         self.lbl_time_display.setStyleSheet("color: #60A5FA; font-weight: 700; font-size: 13px; font-family: 'JetBrains Mono', 'Consolas', monospace;")
         zoom_bar.addWidget(self.lbl_time_display)
 
@@ -165,20 +176,20 @@ class PlaybackWidget(QWidget):
         ctrl_layout.setContentsMargins(8, 4, 8, 4)
         ctrl_layout.setSpacing(10)
 
-        self.btn_play = QPushButton(" 播放", ctrl_bar)
+        self.btn_play = QPushButton(tr("playback.btn_play"), ctrl_bar)
         apply_icon(self.btn_play, "play", "#FFFFFF", 14)
         self.btn_play.setMinimumWidth(76)
         self.btn_play.setStyleSheet("background-color: #3B82F6; color: #FFFFFF; border: 1px solid #3B82F6; font-weight: 600;")
         self.btn_play.clicked.connect(self._toggle_play_pause)
         ctrl_layout.addWidget(self.btn_play)
 
-        self.btn_stop = QPushButton(" 停止", ctrl_bar)
+        self.btn_stop = QPushButton(tr("playback.btn_stop"), ctrl_bar)
         apply_icon(self.btn_stop, "square", "#F87171", 13)
         self.btn_stop.setProperty("class", "dangerBtn")
         self.btn_stop.clicked.connect(self.stop_playback)
         ctrl_layout.addWidget(self.btn_stop)
 
-        self.btn_slow = QPushButton("慢放", ctrl_bar)
+        self.btn_slow = QPushButton(tr("playback.btn_slow"), ctrl_bar)
         self.btn_slow.clicked.connect(self._slow_down)
         ctrl_layout.addWidget(self.btn_slow)
 
@@ -186,11 +197,11 @@ class PlaybackWidget(QWidget):
         self.btn_normal.clicked.connect(self._normal_speed)
         ctrl_layout.addWidget(self.btn_normal)
 
-        self.btn_fast = QPushButton("快放", ctrl_bar)
+        self.btn_fast = QPushButton(tr("playback.btn_fast"), ctrl_bar)
         self.btn_fast.clicked.connect(self._speed_up)
         ctrl_layout.addWidget(self.btn_fast)
 
-        self.btn_step = QPushButton(" 单帧", ctrl_bar)
+        self.btn_step = QPushButton(tr("playback.btn_step"), ctrl_bar)
         apply_icon(self.btn_step, "skip-forward", "#CBD5E1", 14)
         self.btn_step.clicked.connect(self._step_frame)
         ctrl_layout.addWidget(self.btn_step)
@@ -203,18 +214,18 @@ class PlaybackWidget(QWidget):
         self.slider_pos.sliderMoved.connect(self._on_slider_moved)
         ctrl_layout.addWidget(self.slider_pos, 1)
 
-        self.lbl_speed = QLabel("倍速: 1x", ctrl_bar)
+        self.lbl_speed = QLabel(tr("playback.speed_label", speed="1"), ctrl_bar)
         self.lbl_speed.setStyleSheet("color: #60A5FA; font-weight: 600; font-family: 'JetBrains Mono', 'Consolas', monospace;")
         ctrl_layout.addWidget(self.lbl_speed)
 
         # Snapshot & download
-        self.btn_snap = QPushButton(" 截取画面", ctrl_bar)
+        self.btn_snap = QPushButton(tr("playback.btn_snap"), ctrl_bar)
         apply_icon(self.btn_snap, "camera", "#CBD5E1", 14)
         self.btn_snap.clicked.connect(self._snapshot)
         ctrl_layout.addWidget(self.btn_snap)
 
         # Fullscreen toggle button
-        self.btn_fullscreen = QPushButton(" 全屏", ctrl_bar)
+        self.btn_fullscreen = QPushButton(tr("playback.btn_fullscreen"), ctrl_bar)
         apply_icon(self.btn_fullscreen, "maximize", "#CBD5E1", 14)
         self.btn_fullscreen.clicked.connect(self._toggle_fullscreen_playback)
         ctrl_layout.addWidget(self.btn_fullscreen)
@@ -261,7 +272,7 @@ class PlaybackWidget(QWidget):
 
         for ch in channels:
             icon = icon_online() if ch.is_online else icon_offline()
-            st_suffix = "" if ch.is_online else " [离线]"
+            st_suffix = "" if ch.is_online else tr("playback.ch_offline_suffix")
             self.combo_channel.addItem(icon, f"{ch.name} (CH{ch.channel_no}){st_suffix}", ch.channel_no)
 
     def search_records(self):
@@ -269,7 +280,7 @@ class PlaybackWidget(QWidget):
         dev_id = self.combo_device.currentData()
         ch_no = self.combo_channel.currentData()
         if not dev_id or ch_no is None:
-            QMessageBox.warning(self, "提示", "请先选择设备和监控通道！")
+            msg_box_exec(self, QMessageBox.Warning, tr("common.info"), tr("playback.select_device_channel_warn"))
             return
 
         target_date = self.date_picker.date().toPyDate()
@@ -281,12 +292,12 @@ class PlaybackWidget(QWidget):
             return
 
         self.btn_search.setEnabled(False)
-        self.btn_search.setText("正在检索...")
+        self.btn_search.setText(tr("playback.searching"))
 
         records = adapter.find_records(ch_no, start_time, end_time)
 
         self.btn_search.setEnabled(True)
-        self.btn_search.setText(" 检索历史录像")
+        self.btn_search.setText(tr("playback.btn_search"))
 
         self.current_records = records
         self.timeline.set_date(target_date)
@@ -303,7 +314,7 @@ class PlaybackWidget(QWidget):
             self.record_table.addTopLevelItem(item)
 
         if not records:
-            QMessageBox.information(self, "提示", f"未检索到 {target_date} 的录像数据。")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("playback.no_records_found", date=target_date))
 
     def _on_table_row_double_clicked(self, item: QTreeWidgetItem, column: int = 0):
         row = self.record_table.indexOfTopLevelItem(item)
@@ -315,7 +326,7 @@ class PlaybackWidget(QWidget):
             self.start_playback_at(seg.start_time, seg.end_time)
 
     def _on_timeline_time_selected(self, target_dt: datetime):
-        self.lbl_time_display.setText(f"当前时间: {target_dt.strftime('%H:%M:%S')}")
+        self.lbl_time_display.setText(tr("playback.current_time", time=target_dt.strftime("%H:%M:%S")))
         logger.info(f"[PlaybackWidget] 用户在时间轴上点击选择时间: {target_dt}")
         if sys.stdout and hasattr(sys.stdout, "flush"):
             sys.stdout.flush()
@@ -373,14 +384,14 @@ class PlaybackWidget(QWidget):
             if ok:
                 self.is_playing = True
                 self.is_paused = False
-                self.btn_play.setText(" 暂停")
+                self.btn_play.setText(tr("playback.btn_pause"))
                 apply_icon(self.btn_play, "pause", "#FFFFFF", 14)
                 self.btn_play.setStyleSheet("background-color: #D97706; color: #FFFFFF; border: 1px solid #F59E0B; font-weight: 600;")
-                self.video_slot.set_stream_info(ch_name, f"回放中 ({target_time.strftime('%H:%M:%S')})")
+                self.video_slot.set_stream_info(ch_name, tr("playback.status_playing", time=target_time.strftime("%H:%M:%S")))
                 self.timeline.set_current_time(target_time)
                 self.play_timer.start()
             else:
-                self.video_slot.set_stream_info(ch_name, "回放开启失败")
+                self.video_slot.set_stream_info(ch_name, tr("playback.status_failed"))
         except Exception as e:
             logger.error(f"[PlaybackWidget] start_playback_at 发生异常: {e}", exc_info=True)
             if sys.stdout and hasattr(sys.stdout, "flush"):
@@ -401,7 +412,7 @@ class PlaybackWidget(QWidget):
             # Resume
             self.player_controller.control_playback(self.playback_slot_id, PlaybackCommand.RESTART)
             self.is_paused = False
-            self.btn_play.setText(" 暂停")
+            self.btn_play.setText(tr("playback.btn_pause"))
             apply_icon(self.btn_play, "pause", "#FFFFFF", 14)
             self.btn_play.setStyleSheet("background-color: #D97706; color: #FFFFFF; border: 1px solid #F59E0B; font-weight: 600;")
             self.play_timer.start()
@@ -409,7 +420,7 @@ class PlaybackWidget(QWidget):
             # Pause
             self.player_controller.control_playback(self.playback_slot_id, PlaybackCommand.PAUSE)
             self.is_paused = True
-            self.btn_play.setText(" 继续")
+            self.btn_play.setText(tr("playback.btn_resume"))
             apply_icon(self.btn_play, "play", "#FFFFFF", 14)
             self.btn_play.setStyleSheet("background-color: #3B82F6; color: #FFFFFF; border: 1px solid #3B82F6; font-weight: 600;")
             self.play_timer.stop()
@@ -419,7 +430,7 @@ class PlaybackWidget(QWidget):
         self.video_slot.clear_stream()
         self.is_playing = False
         self.is_paused = False
-        self.btn_play.setText(" 播放")
+        self.btn_play.setText(tr("playback.btn_play"))
         apply_icon(self.btn_play, "play", "#FFFFFF", 14)
         self.btn_play.setStyleSheet("background-color: #3B82F6; color: #FFFFFF; border: 1px solid #3B82F6; font-weight: 600;")
         self.play_timer.stop()
@@ -430,21 +441,21 @@ class PlaybackWidget(QWidget):
             return
         self.player_controller.control_playback(self.playback_slot_id, PlaybackCommand.FAST)
         self.current_speed_mult = min(16.0, self.current_speed_mult * 2)
-        self.lbl_speed.setText(f"倍速: {self.current_speed_mult:g}x")
+        self.lbl_speed.setText(tr("playback.speed_label", speed=f"{self.current_speed_mult:g}"))
 
     def _slow_down(self):
         if not self.is_playing:
             return
         self.player_controller.control_playback(self.playback_slot_id, PlaybackCommand.SLOW)
         self.current_speed_mult = max(0.125, self.current_speed_mult / 2)
-        self.lbl_speed.setText(f"倍速: {self.current_speed_mult:g}x")
+        self.lbl_speed.setText(tr("playback.speed_label", speed=f"{self.current_speed_mult:g}"))
 
     def _normal_speed(self):
         if not self.is_playing:
             return
         self.player_controller.control_playback(self.playback_slot_id, PlaybackCommand.NORMAL)
         self.current_speed_mult = 1.0
-        self.lbl_speed.setText("倍速: 1x")
+        self.lbl_speed.setText(tr("playback.speed_label", speed="1"))
 
     def _step_frame(self):
         if not self.is_playing:
@@ -460,7 +471,7 @@ class PlaybackWidget(QWidget):
             # Advance playback needle by current speed
             next_time = self.timeline._current_time + timedelta(seconds=1 * self.current_speed_mult)
             self.timeline.set_current_time(next_time)
-            self.lbl_time_display.setText(f"当前时间: {next_time.strftime('%H:%M:%S')}")
+            self.lbl_time_display.setText(tr("playback.current_time", time=next_time.strftime("%H:%M:%S")))
 
             # Query real pos from SDK
             pos = self.player_controller.get_playback_pos(self.playback_slot_id)
@@ -474,20 +485,20 @@ class PlaybackWidget(QWidget):
     def _snapshot(self):
         now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
         default_name = f"playback_snap_{now_str}.jpg"
-        save_path, _ = QFileDialog.getSaveFileName(self, "保存截图", default_name, "JPEG Images (*.jpg)")
+        save_path, _ = QFileDialog.getSaveFileName(self, tr("playback.save_snap_dialog"), default_name, "JPEG Images (*.jpg)")
         if save_path:
             ok = self.player_controller.capture_slot(self.playback_slot_id, save_path)
             if ok:
-                QMessageBox.information(self, "截图成功", f"画面已保存至:\n{save_path}")
+                msg_box_exec(self, QMessageBox.Information, tr("live.snap_success_title"), tr("playback.snap_success_msg", path=save_path))
             else:
-                QMessageBox.warning(self, "截图失败", "截图保存失败。")
+                msg_box_exec(self, QMessageBox.Warning, tr("live.snap_fail_title"), tr("playback.snap_fail_msg"))
 
     def _toggle_fullscreen_playback(self):
         """Toggle fullscreen mode for playback video slot."""
         self.is_fullscreen = not getattr(self, "is_fullscreen", False)
         self.left_panel.setVisible(not self.is_fullscreen)
         if hasattr(self, "btn_fullscreen"):
-            self.btn_fullscreen.setText(" 还原" if self.is_fullscreen else " 全屏")
+            self.btn_fullscreen.setText(tr("playback.btn_restore") if self.is_fullscreen else tr("playback.btn_fullscreen"))
             apply_icon(self.btn_fullscreen, "minimize" if self.is_fullscreen else "maximize", "#CBD5E1", 14)
 
         def _reopen_or_refresh():
@@ -499,4 +510,41 @@ class PlaybackWidget(QWidget):
                 self.player_controller.refresh_slot(self.playback_slot_id, win_id=w_id)
 
         QTimer.singleShot(80, _reopen_or_refresh)
+
+    def retranslate_ui(self):
+        """Update playback panel labels and controls on live language switch."""
+        self.left_title.setText(tr("playback.left_title"))
+        self.lbl_select_dev.setText(tr("playback.select_device"))
+        self.lbl_select_ch.setText(tr("playback.select_channel"))
+        self.lbl_search_date.setText(tr("playback.search_date"))
+        self.btn_search.setText(tr("playback.btn_search"))
+        self.lbl_record_list.setText(tr("playback.record_list_label"))
+        self.record_table.setHeaderLabels([
+            tr("playback.col_start"),
+            tr("playback.col_end"),
+            tr("playback.col_size"),
+        ])
+        if not self.is_playing:
+            self.video_slot.title_label.setText(tr("playback.video_window_title"))
+            self.video_slot.status_label.setText(tr("playback.video_idle"))
+        self.lbl_zoom.setText(tr("playback.zoom_label"))
+        for btn, key in self._zoom_buttons:
+            btn.setText(tr(key))
+        t_str = self.timeline._current_time.strftime("%H:%M:%S")
+        self.lbl_time_display.setText(tr("playback.current_time", time=t_str))
+        if not self.is_playing:
+            self.btn_play.setText(tr("playback.btn_play"))
+        elif self.is_paused:
+            self.btn_play.setText(tr("playback.btn_resume"))
+        else:
+            self.btn_play.setText(tr("playback.btn_pause"))
+        self.btn_stop.setText(tr("playback.btn_stop"))
+        self.btn_slow.setText(tr("playback.btn_slow"))
+        self.btn_fast.setText(tr("playback.btn_fast"))
+        self.btn_step.setText(tr("playback.btn_step"))
+        self.lbl_speed.setText(tr("playback.speed_label", speed=f"{self.current_speed_mult:g}"))
+        self.btn_snap.setText(tr("playback.btn_snap"))
+        self.btn_fullscreen.setText(
+            tr("playback.btn_restore") if getattr(self, "is_fullscreen", False) else tr("playback.btn_fullscreen")
+        )
 

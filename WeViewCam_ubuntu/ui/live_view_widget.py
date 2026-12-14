@@ -21,6 +21,7 @@ from ui.video_widget import VideoWidget
 from ui.icons import apply_icon
 from core.player_controller import PlayerController
 from core.base_adapter import PTZCommand
+from core.i18n import tr, msg_box_exec
 
 
 class LiveViewWidget(QWidget):
@@ -76,9 +77,9 @@ class LiveViewWidget(QWidget):
             return sep
 
         # Split screen buttons (uniform segmented group)
-        lbl_split = QLabel("分屏:", top_bar)
-        lbl_split.setStyleSheet("color: #a0aab8; font-weight: 500; font-size: 12px;")
-        top_layout.addWidget(lbl_split)
+        self.lbl_split = QLabel(tr("live.split_label"), top_bar)
+        self.lbl_split.setStyleSheet("color: #a0aab8; font-weight: 500; font-size: 12px;")
+        top_layout.addWidget(self.lbl_split)
 
         split_group = QHBoxLayout()
         split_group.setContentsMargins(0, 0, 0, 0)
@@ -94,7 +95,7 @@ class LiveViewWidget(QWidget):
             (32, "btn_32_split"),
         ]:
             btn = QPushButton(str(cnt), top_bar)
-            btn.setToolTip(f"{cnt}画面分屏")
+            btn.setToolTip(tr("live.split_tooltip", count=cnt))
             btn.setCheckable(True)
             btn.setFixedSize(34, 26)
             btn.setStyleSheet("padding: 0; font-family: 'JetBrains Mono', 'Consolas', monospace;")
@@ -107,28 +108,30 @@ class LiveViewWidget(QWidget):
         top_layout.addWidget(_make_sep())
 
         # Stream & GPU decode selectors
-        lbl_stream = QLabel("码流:", top_bar)
-        lbl_stream.setStyleSheet("color: #a0aab8; font-size: 12px;")
-        top_layout.addWidget(lbl_stream)
+        self.lbl_stream = QLabel(tr("live.stream_label"), top_bar)
+        self.lbl_stream.setStyleSheet("color: #a0aab8; font-size: 12px;")
+        top_layout.addWidget(self.lbl_stream)
 
         self.combo_stream = QComboBox(top_bar)
-        self.combo_stream.setFixedSize(98, 28)
-        self.combo_stream.addItem("主码流(高清)", 0)
-        self.combo_stream.addItem("子码流(流畅)", 1)
+        self.combo_stream.setMinimumWidth(116)
+        self.combo_stream.setFixedHeight(28)
+        self.combo_stream.addItem(tr("live.stream_main"), 0)
+        self.combo_stream.addItem(tr("live.stream_sub"), 1)
         self.combo_stream.currentIndexChanged.connect(self._on_stream_type_changed)
         top_layout.addWidget(self.combo_stream)
 
-        lbl_hw = QLabel("解码:", top_bar)
-        lbl_hw.setStyleSheet("color: #a0aab8; font-size: 12px;")
-        top_layout.addWidget(lbl_hw)
+        self.lbl_hw = QLabel(tr("live.decode_label"), top_bar)
+        self.lbl_hw.setStyleSheet("color: #a0aab8; font-size: 12px;")
+        top_layout.addWidget(self.lbl_hw)
 
         self.combo_hw_decode = QComboBox(top_bar)
-        self.combo_hw_decode.setFixedSize(102, 28)
-        self.combo_hw_decode.addItem("GPU 自动", "auto")
+        self.combo_hw_decode.setMinimumWidth(110)
+        self.combo_hw_decode.setFixedHeight(28)
+        self.combo_hw_decode.addItem(tr("live.hw_auto"), "auto")
         self.combo_hw_decode.addItem("D3D11VA", "d3d11va")
         self.combo_hw_decode.addItem("DXVA2", "dxva2")
-        self.combo_hw_decode.addItem("CPU 软解", "none")
-        self.combo_hw_decode.setToolTip("选择 RTSP/ONVIF 优先使用的 GPU 硬件解码后端")
+        self.combo_hw_decode.addItem(tr("live.hw_cpu"), "none")
+        self.combo_hw_decode.setToolTip(tr("live.hw_tooltip"))
         self.combo_hw_decode.currentIndexChanged.connect(self._on_hw_decode_changed)
         top_layout.addWidget(self.combo_hw_decode)
 
@@ -136,32 +139,32 @@ class LiveViewWidget(QWidget):
         top_layout.addWidget(_make_sep())
 
         # Action shortcuts (uniform height & crisp vector icons)
-        self.btn_snap = QPushButton(" 截图", top_bar)
+        self.btn_snap = QPushButton(tr("live.btn_snap"), top_bar)
         apply_icon(self.btn_snap, "camera", "#CBD5E1", 14)
         self.btn_snap.setFixedHeight(28)
         self.btn_snap.clicked.connect(self._on_snapshot_clicked)
         top_layout.addWidget(self.btn_snap)
 
-        self.btn_record = QPushButton(" 录像", top_bar)
+        self.btn_record = QPushButton(tr("live.btn_record"), top_bar)
         apply_icon(self.btn_record, "disc", "#F87171", 14)
         self.btn_record.setFixedHeight(28)
         self.btn_record.clicked.connect(self._on_record_clicked)
         top_layout.addWidget(self.btn_record)
 
-        self.btn_stop_all = QPushButton(" 全部停止", top_bar)
+        self.btn_stop_all = QPushButton(tr("live.btn_stop_all"), top_bar)
         apply_icon(self.btn_stop_all, "square", "#F87171", 13)
         self.btn_stop_all.setProperty("class", "dangerBtn")
         self.btn_stop_all.setFixedHeight(28)
         self.btn_stop_all.clicked.connect(self.stop_all_slots)
         top_layout.addWidget(self.btn_stop_all)
 
-        self.btn_fullscreen = QPushButton(" 全屏", top_bar)
+        self.btn_fullscreen = QPushButton(tr("live.btn_fullscreen"), top_bar)
         apply_icon(self.btn_fullscreen, "maximize", "#CBD5E1", 14)
         self.btn_fullscreen.setFixedHeight(28)
         self.btn_fullscreen.clicked.connect(self.toggle_fullscreen)
         top_layout.addWidget(self.btn_fullscreen)
 
-        self.btn_ptz_toggle = QPushButton(" 云台", top_bar)
+        self.btn_ptz_toggle = QPushButton(tr("live.btn_ptz"), top_bar)
         apply_icon(self.btn_ptz_toggle, "crosshair", "#60A5FA", 14)
         self.btn_ptz_toggle.setFixedHeight(28)
         self.btn_ptz_toggle.setCheckable(True)
@@ -208,13 +211,13 @@ class LiveViewWidget(QWidget):
         p_layout.setSpacing(12)
 
         # Title
-        title = QLabel("云台方位控制 (PTZ)", panel)
-        title.setStyleSheet("color: #60A5FA; font-weight: 700; font-size: 13px;")
-        p_layout.addWidget(title)
+        self.ptz_title = QLabel(tr("live.ptz_title"), panel)
+        self.ptz_title.setStyleSheet("color: #60A5FA; font-weight: 700; font-size: 13px;")
+        p_layout.addWidget(self.ptz_title)
 
         # Direction Pad Grid
-        dir_group = QGroupBox("方向操控", panel)
-        dir_layout = QGridLayout(dir_group)
+        self.dir_group = QGroupBox(tr("live.ptz_dir_group"), panel)
+        dir_layout = QGridLayout(self.dir_group)
         dir_layout.setContentsMargins(6, 12, 6, 8)
         dir_layout.setSpacing(4)
 
@@ -223,7 +226,7 @@ class LiveViewWidget(QWidget):
         btn_u  = self._create_ptz_btn("↑", PTZCommand.UP)
         btn_ur = self._create_ptz_btn("↗", PTZCommand.UP_RIGHT)
         btn_l  = self._create_ptz_btn("←", PTZCommand.LEFT)
-        btn_c  = QPushButton("●", dir_group)
+        btn_c  = QPushButton("●", self.dir_group)
         btn_c.setEnabled(False)
         btn_c.setProperty("class", "ptzBtn")
         btn_r  = self._create_ptz_btn("→", PTZCommand.RIGHT)
@@ -241,53 +244,57 @@ class LiveViewWidget(QWidget):
         dir_layout.addWidget(btn_d,  2, 1)
         dir_layout.addWidget(btn_dr, 2, 2)
 
-        p_layout.addWidget(dir_group)
+        p_layout.addWidget(self.dir_group)
 
         # Optics (Zoom, Focus, Iris)
-        opt_group = QGroupBox("镜头参数微调", panel)
-        opt_layout = QGridLayout(opt_group)
+        self.opt_group = QGroupBox(tr("live.ptz_optics_group"), panel)
+        opt_layout = QGridLayout(self.opt_group)
         opt_layout.setContentsMargins(6, 12, 6, 8)
         opt_layout.setSpacing(6)
 
-        btn_zin  = self._create_ptz_btn("放大 +", PTZCommand.ZOOM_IN)
-        btn_zout = self._create_ptz_btn("缩小 -", PTZCommand.ZOOM_OUT)
-        btn_fnear = self._create_ptz_btn("聚焦 +", PTZCommand.FOCUS_NEAR)
-        btn_ffar  = self._create_ptz_btn("聚焦 -", PTZCommand.FOCUS_FAR)
-        btn_iopen = self._create_ptz_btn("光圈 +", PTZCommand.IRIS_OPEN)
-        btn_iclose = self._create_ptz_btn("光圈 -", PTZCommand.IRIS_CLOSE)
+        self.btn_zin = self._create_ptz_btn(tr("live.ptz_zoom_in"), PTZCommand.ZOOM_IN)
+        self.btn_zout = self._create_ptz_btn(tr("live.ptz_zoom_out"), PTZCommand.ZOOM_OUT)
+        self.btn_fnear = self._create_ptz_btn(tr("live.ptz_focus_near"), PTZCommand.FOCUS_NEAR)
+        self.btn_ffar = self._create_ptz_btn(tr("live.ptz_focus_far"), PTZCommand.FOCUS_FAR)
+        self.btn_iopen = self._create_ptz_btn(tr("live.ptz_iris_open"), PTZCommand.IRIS_OPEN)
+        self.btn_iclose = self._create_ptz_btn(tr("live.ptz_iris_close"), PTZCommand.IRIS_CLOSE)
 
-        opt_layout.addWidget(QLabel("变焦:"), 0, 0)
-        opt_layout.addWidget(btn_zin, 0, 1)
-        opt_layout.addWidget(btn_zout, 0, 2)
+        self.lbl_zoom = QLabel(tr("live.ptz_zoom_label"))
+        self.lbl_focus = QLabel(tr("live.ptz_focus_label"))
+        self.lbl_iris = QLabel(tr("live.ptz_iris_label"))
 
-        opt_layout.addWidget(QLabel("聚焦:"), 1, 0)
-        opt_layout.addWidget(btn_fnear, 1, 1)
-        opt_layout.addWidget(btn_ffar, 1, 2)
+        opt_layout.addWidget(self.lbl_zoom, 0, 0)
+        opt_layout.addWidget(self.btn_zin, 0, 1)
+        opt_layout.addWidget(self.btn_zout, 0, 2)
 
-        opt_layout.addWidget(QLabel("光圈:"), 2, 0)
-        opt_layout.addWidget(btn_iopen, 2, 1)
-        opt_layout.addWidget(btn_iclose, 2, 2)
+        opt_layout.addWidget(self.lbl_focus, 1, 0)
+        opt_layout.addWidget(self.btn_fnear, 1, 1)
+        opt_layout.addWidget(self.btn_ffar, 1, 2)
 
-        p_layout.addWidget(opt_group)
+        opt_layout.addWidget(self.lbl_iris, 2, 0)
+        opt_layout.addWidget(self.btn_iopen, 2, 1)
+        opt_layout.addWidget(self.btn_iclose, 2, 2)
+
+        p_layout.addWidget(self.opt_group)
 
         # PTZ Speed Slider
-        speed_group = QGroupBox("转动速度 (1-7)", panel)
-        speed_layout = QVBoxLayout(speed_group)
+        self.speed_group = QGroupBox(tr("live.ptz_speed_group"), panel)
+        speed_layout = QVBoxLayout(self.speed_group)
         speed_layout.setContentsMargins(8, 12, 8, 8)
 
-        self.speed_slider = QSlider(Qt.Horizontal, speed_group)
+        self.speed_slider = QSlider(Qt.Horizontal, self.speed_group)
         self.speed_slider.setRange(1, 7)
         self.speed_slider.setValue(4)
         self.speed_slider.setTickPosition(QSlider.TicksBelow)
         self.speed_slider.setTickInterval(1)
 
-        self.lbl_speed_val = QLabel("当前速度: 4", speed_group)
+        self.lbl_speed_val = QLabel(tr("live.ptz_speed_val", speed=4), self.speed_group)
         self.lbl_speed_val.setAlignment(Qt.AlignCenter)
-        self.speed_slider.valueChanged.connect(lambda v: self.lbl_speed_val.setText(f"当前速度: {v}"))
+        self.speed_slider.valueChanged.connect(lambda v: self.lbl_speed_val.setText(tr("live.ptz_speed_val", speed=v)))
 
         speed_layout.addWidget(self.speed_slider)
         speed_layout.addWidget(self.lbl_speed_val)
-        p_layout.addWidget(speed_group)
+        p_layout.addWidget(self.speed_group)
 
         p_layout.addStretch()
         return panel
@@ -367,7 +374,7 @@ class LiveViewWidget(QWidget):
                 if st and st.is_live and st.stream_type == 0:
                     w_id = self.video_slots[i].get_win_id()
                     if self.player_controller.reopen_live_play(i, win_id=w_id, stream_type=1):
-                        self.video_slots[i].set_stream_info(st.channel_name, "实时预览中 (子码流)")
+                        self.video_slots[i].set_stream_info(st.channel_name, tr("live.status_sub_stream"))
 
         if count == 1:
             rows, cols = 1, 1
@@ -450,11 +457,11 @@ class LiveViewWidget(QWidget):
                 stream_type=stream_type
             )
             slot_widget = self.video_slots[self.active_slot_id]
-            st_text = "实时预览中 (主码流)" if stream_type == 0 else "实时预览中 (子码流)"
+            st_text = tr("live.status_main_stream") if stream_type == 0 else tr("live.status_sub_stream")
             if ok:
                 slot_widget.set_stream_info(slot.channel_name, st_text)
             else:
-                slot_widget.set_stream_info(slot.channel_name, "切换码流失败")
+                slot_widget.set_stream_info(slot.channel_name, tr("live.status_switch_failed"))
 
     def _on_hw_decode_changed(self, index: int):
         """Apply selected GPU hardware decoding mode and reopen active live streams."""
@@ -484,7 +491,7 @@ class LiveViewWidget(QWidget):
                 self._main_layout.setContentsMargins(4, 4, 4, 4)
                 self._main_layout.setSpacing(4)
         if hasattr(self, "btn_fullscreen"):
-            self.btn_fullscreen.setText(" 退出全屏" if enabled else " 全屏")
+            self.btn_fullscreen.setText(tr("live.btn_exit_fullscreen") if enabled else tr("live.btn_fullscreen"))
             apply_icon(self.btn_fullscreen, "minimize" if enabled else "maximize", "#CBD5E1", 14)
 
     def _reopen_slot_if_playing(self, slot_id: int):
@@ -512,14 +519,14 @@ class LiveViewWidget(QWidget):
 
         dst_state = self.player_controller.get_slot_state(dst_slot_id)
         if ok_dst and dst_state.is_live:
-            st_text = "实时预览中 (主码流)" if dst_state.stream_type == 0 else "实时预览中 (子码流)"
+            st_text = tr("live.status_main_stream") if dst_state.stream_type == 0 else tr("live.status_sub_stream")
             dst_widget.set_stream_info(dst_state.channel_name, st_text)
         elif not dst_state.is_live:
             dst_widget.clear_stream()
 
         src_state = self.player_controller.get_slot_state(src_slot_id)
         if ok_src and src_state.is_live:
-            st_text = "实时预览中 (主码流)" if src_state.stream_type == 0 else "实时预览中 (子码流)"
+            st_text = tr("live.status_main_stream") if src_state.stream_type == 0 else tr("live.status_sub_stream")
             src_widget.set_stream_info(src_state.channel_name, st_text)
         else:
             src_widget.clear_stream()
@@ -571,12 +578,12 @@ class LiveViewWidget(QWidget):
         )
 
         if ok:
-            slot_widget.set_stream_info(channel_name, "实时预览中 (主码流)" if stream_type == 0 else "实时预览中 (子码流)")
+            slot_widget.set_stream_info(channel_name, tr("live.status_main_stream") if stream_type == 0 else tr("live.status_sub_stream"))
             if advance_focus and not self.is_single_maximized and self.current_layout_count > 1:
                 next_slot = (target_slot_id + 1) % self.current_layout_count
                 self.select_slot(next_slot)
         else:
-            slot_widget.set_stream_info(channel_name, "预览连接失败")
+            slot_widget.set_stream_info(channel_name, tr("live.status_connect_failed"))
 
     def play_device_channels(self, device_id: str, channels: list) -> int:
         """Batch-load up to current_layout_count enabled channels of a device into split slots."""
@@ -682,9 +689,9 @@ class LiveViewWidget(QWidget):
     def _on_slot_capture(self, slot_id: int, save_path: str):
         ok = self.player_controller.capture_slot(slot_id, save_path)
         if ok:
-            QMessageBox.information(self, "截图成功", f"画面截图已保存至:\n{save_path}")
+            msg_box_exec(self, QMessageBox.Information, tr("live.snap_success_title"), tr("live.snap_success_msg", path=save_path))
         else:
-            QMessageBox.warning(self, "截图失败", "截图保存失败，请检查通道是否处于活动状态。")
+            msg_box_exec(self, QMessageBox.Warning, tr("live.snap_fail_title"), tr("live.snap_fail_msg"))
 
     def _on_slot_record_toggle(self, slot_id: int):
         slot = self.video_slots[slot_id]
@@ -693,24 +700,76 @@ class LiveViewWidget(QWidget):
         if state.is_recording:
             self.player_controller.toggle_record_slot(slot_id, "")
             slot.set_recording(False)
-            QMessageBox.information(self, "录像已保存", f"录像已停止并保存至:\n{state.record_path}")
+            msg_box_exec(self, QMessageBox.Information, tr("live.rec_saved_title"), tr("live.rec_saved_msg", path=state.record_path))
         else:
             now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
             default_name = f"record_slot{slot_id + 1}_{now_str}.mp4"
-            save_path, _ = QFileDialog.getSaveFileName(self, "保存录像文件", default_name, "MP4 Video (*.mp4)")
+            save_path, _ = QFileDialog.getSaveFileName(self, tr("live.rec_save_dialog"), default_name, "MP4 Video (*.mp4)")
             if save_path:
                 ok, is_rec = self.player_controller.toggle_record_slot(slot_id, save_path)
                 slot.set_recording(is_rec)
                 if not ok:
-                    QMessageBox.warning(self, "录像失败", "启动本地录像失败。")
+                    msg_box_exec(self, QMessageBox.Warning, tr("live.rec_fail_title"), tr("live.rec_fail_msg"))
 
     def _on_snapshot_clicked(self):
         slot = self.video_slots[self.active_slot_id]
         now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
         default_name = f"snapshot_slot{self.active_slot_id + 1}_{now_str}.jpg"
-        save_path, _ = QFileDialog.getSaveFileName(self, "保存截图", default_name, "JPEG Images (*.jpg)")
+        save_path, _ = QFileDialog.getSaveFileName(self, tr("live.snap_save_dialog"), default_name, "JPEG Images (*.jpg)")
         if save_path:
             self._on_slot_capture(self.active_slot_id, save_path)
+
+    def retranslate_ui(self):
+        """Update all toolbar, PTZ, and video slot texts on live language switch."""
+        self.lbl_split.setText(tr("live.split_label"))
+        for cnt, btn in self._split_buttons.items():
+            btn.setToolTip(tr("live.split_tooltip", count=cnt))
+
+        self.lbl_stream.setText(tr("live.stream_label"))
+        self.combo_stream.blockSignals(True)
+        idx_main = self.combo_stream.findData(0)
+        if idx_main >= 0:
+            self.combo_stream.setItemText(idx_main, tr("live.stream_main"))
+        idx_sub = self.combo_stream.findData(1)
+        if idx_sub >= 0:
+            self.combo_stream.setItemText(idx_sub, tr("live.stream_sub"))
+        self.combo_stream.blockSignals(False)
+
+        self.lbl_hw.setText(tr("live.decode_label"))
+        self.combo_hw_decode.setToolTip(tr("live.hw_tooltip"))
+        self.combo_hw_decode.blockSignals(True)
+        idx_auto = self.combo_hw_decode.findData("auto")
+        if idx_auto >= 0:
+            self.combo_hw_decode.setItemText(idx_auto, tr("live.hw_auto"))
+        idx_none = self.combo_hw_decode.findData("none")
+        if idx_none >= 0:
+            self.combo_hw_decode.setItemText(idx_none, tr("live.hw_cpu"))
+        self.combo_hw_decode.blockSignals(False)
+
+        self.btn_snap.setText(tr("live.btn_snap"))
+        self.btn_record.setText(tr("live.btn_record"))
+        self.btn_stop_all.setText(tr("live.btn_stop_all"))
+        self.btn_fullscreen.setText(tr("live.btn_fullscreen"))
+        self.btn_ptz_toggle.setText(tr("live.btn_ptz"))
+
+        self.ptz_title.setText(tr("live.ptz_title"))
+        self.dir_group.setTitle(tr("live.ptz_dir_group"))
+        self.opt_group.setTitle(tr("live.ptz_optics_group"))
+        self.btn_zin.setText(tr("live.ptz_zoom_in"))
+        self.btn_zout.setText(tr("live.ptz_zoom_out"))
+        self.btn_fnear.setText(tr("live.ptz_focus_near"))
+        self.btn_ffar.setText(tr("live.ptz_focus_far"))
+        self.btn_iopen.setText(tr("live.ptz_iris_open"))
+        self.btn_iclose.setText(tr("live.ptz_iris_close"))
+        self.lbl_zoom.setText(tr("live.ptz_zoom_label"))
+        self.lbl_focus.setText(tr("live.ptz_focus_label"))
+        self.lbl_iris.setText(tr("live.ptz_iris_label"))
+        self.speed_group.setTitle(tr("live.ptz_speed_group"))
+        self.lbl_speed_val.setText(tr("live.ptz_speed_val", speed=self.speed_slider.value()))
+
+        for slot_widget in self.video_slots:
+            if hasattr(slot_widget, "retranslate_ui"):
+                slot_widget.retranslate_ui()
 
     def _on_record_clicked(self):
         self._on_slot_record_toggle(self.active_slot_id)

@@ -17,6 +17,7 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtGui import QIcon, QColor, QBrush, QPixmap, QPainter, QPen, QDrag
 from ui.icons import apply_icon
+from core.i18n import tr, msg_box_exec
 
 _CHANNEL_MIME_TYPE = "application/x-weviewcam-channel"
 
@@ -97,7 +98,7 @@ class DeviceExportDialog(QDialog):
         self.preselected_ids = set(preselected_ids) if preselected_ids is not None else None
         self.export_action: Optional[str] = None  # "file" or "clipboard"
 
-        self.setWindowTitle("备份导出监控设备配置")
+        self.setWindowTitle(tr("devtree.export_dlg_title"))
         self.resize(540, 480)
         self.setStyleSheet("""
             QDialog {
@@ -158,27 +159,27 @@ class DeviceExportDialog(QDialog):
         layout.setSpacing(12)
 
         # Header
-        lbl_title = QLabel("选择要导出的设备")
+        lbl_title = QLabel(tr("devtree.export_dlg_header"))
         lbl_title.setStyleSheet("font-size: 15px; font-weight: bold; color: #58a6ff;")
         layout.addWidget(lbl_title)
 
-        lbl_desc = QLabel("请勾选需要备份导出的设备。支持单独选择指定设备，也可多选或全选：")
+        lbl_desc = QLabel(tr("devtree.export_dlg_desc"))
         lbl_desc.setStyleSheet("color: #8b949e; font-size: 12px;")
         layout.addWidget(lbl_desc)
 
         # Quick actions row
         tools_layout = QHBoxLayout()
-        btn_all = QPushButton("全选")
+        btn_all = QPushButton(tr("devtree.select_all"))
         btn_all.setFixedHeight(28)
         btn_all.clicked.connect(self._select_all)
         tools_layout.addWidget(btn_all)
 
-        btn_none = QPushButton("清空")
+        btn_none = QPushButton(tr("devtree.select_none"))
         btn_none.setFixedHeight(28)
         btn_none.clicked.connect(self._select_none)
         tools_layout.addWidget(btn_none)
 
-        btn_invert = QPushButton("反选")
+        btn_invert = QPushButton(tr("devtree.select_invert"))
         btn_invert.setFixedHeight(28)
         btn_invert.clicked.connect(self._invert_selection)
         tools_layout.addWidget(btn_invert)
@@ -196,7 +197,7 @@ class DeviceExportDialog(QDialog):
 
         for dev in self.devices:
             proto_name = dev.protocol.value if hasattr(dev.protocol, "value") else str(dev.protocol)
-            item_text = f"📹  {dev.name}   ({dev.ip}:{dev.port} | {proto_name} | {len(dev.channels)} 个通道)"
+            item_text = tr("devtree.export_item_fmt", name=dev.name, ip=dev.ip, port=dev.port, proto=proto_name, count=len(dev.channels))
             item = QListWidgetItem(item_text)
             item.setData(Qt.UserRole, dev.device_id)
             item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
@@ -216,19 +217,19 @@ class DeviceExportDialog(QDialog):
         bottom_layout = QHBoxLayout()
         bottom_layout.setSpacing(10)
 
-        btn_file = QPushButton("📁 保存为本地 JSON 文件")
+        btn_file = QPushButton(tr("devtree.btn_save_json"))
         btn_file.setObjectName("btn_primary")
         btn_file.setFixedHeight(34)
         btn_file.clicked.connect(self._on_export_file)
         bottom_layout.addWidget(btn_file)
 
-        btn_clip = QPushButton("📋 复制配置到剪贴板")
+        btn_clip = QPushButton(tr("devtree.btn_copy_clip"))
         btn_clip.setObjectName("btn_accent")
         btn_clip.setFixedHeight(34)
         btn_clip.clicked.connect(self._on_export_clipboard)
         bottom_layout.addWidget(btn_clip)
 
-        btn_cancel = QPushButton("取消")
+        btn_cancel = QPushButton(tr("common.cancel"))
         btn_cancel.setFixedHeight(34)
         btn_cancel.clicked.connect(self.reject)
         bottom_layout.addWidget(btn_cancel)
@@ -254,7 +255,7 @@ class DeviceExportDialog(QDialog):
     def _update_count(self):
         total = self.list_widget.count()
         selected = len(self.get_selected_device_ids())
-        self.lbl_count.setText(f"已选择 {selected} / {total} 台设备")
+        self.lbl_count.setText(tr("devtree.selected_count", selected=selected, total=total))
 
     def get_selected_device_ids(self) -> List[str]:
         ids = []
@@ -266,14 +267,14 @@ class DeviceExportDialog(QDialog):
 
     def _on_export_file(self):
         if not self.get_selected_device_ids():
-            QMessageBox.warning(self, "提示", "请至少勾选一台需要导出的设备！")
+            msg_box_exec(self, QMessageBox.Warning, tr("common.info"), tr("devtree.select_one_warn"))
             return
         self.export_action = "file"
         self.accept()
 
     def _on_export_clipboard(self):
         if not self.get_selected_device_ids():
-            QMessageBox.warning(self, "提示", "请至少勾选一台需要导出的设备！")
+            msg_box_exec(self, QMessageBox.Warning, tr("common.info"), tr("devtree.select_one_warn"))
             return
         self.export_action = "clipboard"
         self.accept()
@@ -322,18 +323,18 @@ class DeviceTreeWidget(QWidget):
         header_layout = QHBoxLayout()
         header_layout.setContentsMargins(8, 6, 8, 4)
 
-        title = QLabel("设备资源列表", self)
-        title.setStyleSheet("font-weight: 600; color: #94A3B8; font-size: 12px;")
-        header_layout.addWidget(title)
+        self.title_label = QLabel(tr("devtree.title"), self)
+        self.title_label.setStyleSheet("font-weight: 600; color: #94A3B8; font-size: 12px;")
+        header_layout.addWidget(self.title_label)
         header_layout.addStretch()
 
-        btn_add = QPushButton("", self)
-        apply_icon(btn_add, "plus", "#60A5FA", 15)
-        btn_add.setProperty("class", "iconBtn")
-        btn_add.setFixedSize(26, 26)
-        btn_add.setToolTip("添加新设备")
-        btn_add.clicked.connect(self.add_device_requested.emit)
-        header_layout.addWidget(btn_add)
+        self.btn_add = QPushButton("", self)
+        apply_icon(self.btn_add, "plus", "#60A5FA", 15)
+        self.btn_add.setProperty("class", "iconBtn")
+        self.btn_add.setFixedSize(26, 26)
+        self.btn_add.setToolTip(tr("devtree.tip_add"))
+        self.btn_add.clicked.connect(self.add_device_requested.emit)
+        header_layout.addWidget(self.btn_add)
 
         self.btn_auto_refresh = QPushButton("", self)
         apply_icon(self.btn_auto_refresh, "clock", "#E2E8F0", 15)
@@ -346,7 +347,7 @@ class DeviceTreeWidget(QWidget):
         apply_icon(self.btn_export, "upload", "#E2E8F0", 15)
         self.btn_export.setProperty("class", "iconBtn")
         self.btn_export.setFixedSize(26, 26)
-        self.btn_export.setToolTip("备份并导出设备配置到文件")
+        self.btn_export.setToolTip(tr("devtree.tip_export"))
         self.btn_export.clicked.connect(self.on_export_clicked)
         header_layout.addWidget(self.btn_export)
 
@@ -354,25 +355,25 @@ class DeviceTreeWidget(QWidget):
         apply_icon(self.btn_import, "download", "#E2E8F0", 15)
         self.btn_import.setProperty("class", "iconBtn")
         self.btn_import.setFixedSize(26, 26)
-        self.btn_import.setToolTip("从文件导入设备配置备份")
+        self.btn_import.setToolTip(tr("devtree.tip_import"))
         self.btn_import.clicked.connect(self.on_import_clicked)
         header_layout.addWidget(self.btn_import)
 
-        btn_discover = QPushButton("", self)
-        apply_icon(btn_discover, "search", "#60A5FA", 15)
-        btn_discover.setProperty("class", "iconBtn")
-        btn_discover.setFixedSize(26, 26)
-        btn_discover.setToolTip("局域网设备发现 · 激活 · 改 IP · 挂载到 NVR")
-        btn_discover.clicked.connect(self._open_discovery_dialog)
-        header_layout.addWidget(btn_discover)
+        self.btn_discover = QPushButton("", self)
+        apply_icon(self.btn_discover, "search", "#60A5FA", 15)
+        self.btn_discover.setProperty("class", "iconBtn")
+        self.btn_discover.setFixedSize(26, 26)
+        self.btn_discover.setToolTip(tr("devtree.tip_discover"))
+        self.btn_discover.clicked.connect(self._open_discovery_dialog)
+        header_layout.addWidget(self.btn_discover)
 
-        btn_refresh = QPushButton("", self)
-        apply_icon(btn_refresh, "refresh", "#E2E8F0", 15)
-        btn_refresh.setProperty("class", "iconBtn")
-        btn_refresh.setFixedSize(26, 26)
-        btn_refresh.setToolTip("刷新设备列表与通道在线状态")
-        btn_refresh.clicked.connect(self.start_async_refresh)
-        header_layout.addWidget(btn_refresh)
+        self.btn_refresh = QPushButton("", self)
+        apply_icon(self.btn_refresh, "refresh", "#E2E8F0", 15)
+        self.btn_refresh.setProperty("class", "iconBtn")
+        self.btn_refresh.setFixedSize(26, 26)
+        self.btn_refresh.setToolTip(tr("devtree.tip_refresh"))
+        self.btn_refresh.clicked.connect(self.start_async_refresh)
+        header_layout.addWidget(self.btn_refresh)
 
         layout.addLayout(header_layout)
 
@@ -390,7 +391,7 @@ class DeviceTreeWidget(QWidget):
         layout.addWidget(self.tree)
 
         if defer_load:
-            placeholder = QTreeWidgetItem(self.tree, ["⏳ 正在加载设备列表..."])
+            placeholder = QTreeWidgetItem(self.tree, [tr("devtree.loading_placeholder")])
             placeholder.setFlags(Qt.NoItemFlags)
         else:
             self.refresh_devices()
@@ -405,10 +406,10 @@ class DeviceTreeWidget(QWidget):
     def _apply_timer_interval(self):
         if self.auto_refresh_sec > 0:
             self._auto_refresh_timer.start(self.auto_refresh_sec * 1000)
-            tip = f"定时更新通道状态 (当前: 每 {self.auto_refresh_sec} 秒)"
+            tip = tr("devtree.tip_auto_refresh_on", sec=self.auto_refresh_sec)
         else:
             self._auto_refresh_timer.stop()
-            tip = "定时更新通道状态 (已关闭/仅手动)"
+            tip = tr("devtree.tip_auto_refresh_off")
         self.btn_auto_refresh.setToolTip(tip)
 
     def set_auto_refresh_interval(self, sec: int):
@@ -433,11 +434,11 @@ class DeviceTreeWidget(QWidget):
         menu = QMenu(self)
 
         intervals = [
-            (0, "🔴 禁用 (仅手动刷新)"),
-            (30, "⚡ 每 30 秒自动刷新"),
-            (60, "⏱️ 每 60 秒自动刷新 (默认)"),
-            (120, "⏱️ 每 2 分钟自动刷新"),
-            (300, "⏱️ 每 5 分钟自动刷新"),
+            (0, tr("devtree.refresh_disabled")),
+            (30, tr("devtree.refresh_30s")),
+            (60, tr("devtree.refresh_60s")),
+            (120, tr("devtree.refresh_120s")),
+            (300, tr("devtree.refresh_300s")),
         ]
         for sec, text in intervals:
             prefix = "● " if self.auto_refresh_sec == sec else "○ "
@@ -445,7 +446,7 @@ class DeviceTreeWidget(QWidget):
             act.triggered.connect(lambda checked=False, s=sec: self.set_auto_refresh_interval(s))
 
         menu.addSeparator()
-        act_now = menu.addAction("🔄 立即全网探测并更新状态")
+        act_now = menu.addAction(tr("devtree.refresh_now"))
         act_now.triggered.connect(self.start_async_refresh)
 
         menu.exec_(self.btn_auto_refresh.mapToGlobal(self.btn_auto_refresh.rect().bottomLeft()))
@@ -476,18 +477,18 @@ class DeviceTreeWidget(QWidget):
             # Device root item
             dev_item = QTreeWidgetItem(self.tree)
             proto_name = {
-                ProtocolType.HIKVISION: "海康",
-                ProtocolType.DAHUA: "大华",
+                ProtocolType.HIKVISION: tr("proto.hikvision"),
+                ProtocolType.DAHUA: tr("proto.dahua"),
                 ProtocolType.ONVIF: "ONVIF",
                 ProtocolType.CUSTOM_RTSP: "RTSP"
-            }.get(dev.protocol, "海康")
+            }.get(dev.protocol, tr("proto.hikvision"))
 
             dev_item.setIcon(0, icon_online() if dev.is_connected else icon_disconnected())
             ch_summary = ""
             if dev.channels:
                 enabled_chs = [c for c in dev.channels if getattr(c, "is_enabled", True)]
                 online_cnt = sum(1 for c in enabled_chs if c.is_online)
-                ch_summary = f" [{online_cnt}/{len(enabled_chs)} 在线]"
+                ch_summary = tr("devtree.ch_summary", online=online_cnt, total=len(enabled_chs))
             dev_item.setText(0, f"[{proto_name}] {dev.name} ({dev.ip}){ch_summary}")
             dev_item.setData(0, Qt.UserRole, {"type": "device", "device_id": dev.device_id})
             # 默认全部折叠，仅在明确指定或保持状态时展开
@@ -519,7 +520,7 @@ class DeviceTreeWidget(QWidget):
                         ch_item.setForeground(0, QBrush(QColor("#e6edf3")))
                     else:
                         ch_item.setIcon(0, icon_offline())
-                        st_suffix = " [离线]"
+                        st_suffix = tr("playback.ch_offline_suffix")
                         ch_item.setForeground(0, QBrush(QColor("#8b949e")))
 
                     ch_item.setText(0, f"{ch.name} (CH{ch.channel_no}){st_suffix}")
@@ -533,7 +534,7 @@ class DeviceTreeWidget(QWidget):
             else:
                 empty_item = QTreeWidgetItem(dev_item)
                 empty_item.setIcon(0, icon_disconnected())
-                empty_item.setText(0, "(双击设备连接获取通道)")
+                empty_item.setText(0, tr("devtree.double_click_hint"))
                 empty_item.setForeground(0, QBrush(QColor("#7d8590")))
                 empty_item.setData(0, Qt.UserRole, {"type": "hint", "device_id": dev.device_id})
 
@@ -570,18 +571,18 @@ class DeviceTreeWidget(QWidget):
         if not item:
             menu = QMenu(self)
             menu.setStyleSheet("QMenu { background-color: #21262d; border: 1px solid #30363d; color: #c9d1d9; }")
-            act_add = menu.addAction("＋ 添加新设备")
+            act_add = menu.addAction(tr("devtree.ctx_add"))
             act_add.triggered.connect(self.add_device_requested.emit)
             menu.addSeparator()
-            act_import = menu.addAction("📥 导入设备配置")
+            act_import = menu.addAction(tr("devtree.ctx_import"))
             act_import.triggered.connect(self.on_import_clicked)
-            act_export = menu.addAction("📤 导出设备配置")
+            act_export = menu.addAction(tr("devtree.ctx_export"))
             act_export.triggered.connect(self.on_export_clicked)
             menu.addSeparator()
-            act_refresh = menu.addAction("🔄 刷新设备与通道在线状态")
+            act_refresh = menu.addAction(tr("devtree.ctx_refresh_all"))
             act_refresh.triggered.connect(self.start_async_refresh)
             menu.addSeparator()
-            act_timer = menu.addAction("⏱️ 定时更新通道在线状态设置...")
+            act_timer = menu.addAction(tr("devtree.ctx_timer_settings"))
             act_timer.triggered.connect(self._show_auto_refresh_menu)
             menu.exec_(self.tree.mapToGlobal(pos))
             return
@@ -599,34 +600,34 @@ class DeviceTreeWidget(QWidget):
         if item_type == "device":
             dev = self.device_manager.get_device(device_id)
             if dev and dev.is_connected:
-                act_conn = menu.addAction("🔌 断开连接")
+                act_conn = menu.addAction(tr("devtree.ctx_disconnect"))
                 act_conn.triggered.connect(lambda: self._toggle_connect(device_id, False))
             else:
-                act_conn = menu.addAction("⚡ 连接设备")
+                act_conn = menu.addAction(tr("devtree.ctx_connect"))
                 act_conn.triggered.connect(lambda: self._toggle_connect(device_id, True))
 
             from ui.icons import svg_icon
             menu.addSeparator()
-            act_channels = menu.addAction(svg_icon("monitor", "#CBD5E1", 14), "通道管理")
+            act_channels = menu.addAction(svg_icon("monitor", "#CBD5E1", 14), tr("devtree.ctx_channels"))
             act_channels.triggered.connect(lambda: self._open_channel_management(device_id))
 
-            act_export_dev = menu.addAction(svg_icon("upload", "#CBD5E1", 14), "备份导出此设备")
+            act_export_dev = menu.addAction(svg_icon("upload", "#CBD5E1", 14), tr("devtree.ctx_export_dev"))
             act_export_dev.triggered.connect(lambda: self.on_export_clicked(device_id=device_id))
 
             menu.addSeparator()
-            act_refresh = menu.addAction(svg_icon("refresh", "#CBD5E1", 14), "刷新通道状态")
+            act_refresh = menu.addAction(svg_icon("refresh", "#CBD5E1", 14), tr("devtree.ctx_refresh_ch"))
             act_refresh.triggered.connect(lambda: self._refresh_device_channels(device_id))
 
             menu.addSeparator()
-            act_edit = menu.addAction(svg_icon("edit", "#CBD5E1", 14), "编辑设备")
+            act_edit = menu.addAction(svg_icon("edit", "#CBD5E1", 14), tr("devtree.ctx_edit_dev"))
             act_edit.triggered.connect(lambda: self.edit_device_requested.emit(device_id))
 
-            act_del = menu.addAction(svg_icon("trash", "#F87171", 14), "删除设备")
+            act_del = menu.addAction(svg_icon("trash", "#F87171", 14), tr("devtree.ctx_del_dev"))
             act_del.triggered.connect(lambda: self._confirm_delete(device_id))
 
         elif item_type == "channel":
             from ui.icons import svg_icon
-            act_play = menu.addAction(svg_icon("play", "#22C55E", 14), "在当前选定窗口播放")
+            act_play = menu.addAction(svg_icon("play", "#22C55E", 14), tr("devtree.ctx_play_ch"))
             act_play.triggered.connect(lambda: self.channel_double_clicked.emit(
                 data["device_id"],
                 data["channel_no"],
@@ -634,14 +635,14 @@ class DeviceTreeWidget(QWidget):
             ))
 
             menu.addSeparator()
-            act_rename = menu.addAction(svg_icon("edit", "#CBD5E1", 14), "重命名此通道")
+            act_rename = menu.addAction(svg_icon("edit", "#CBD5E1", 14), tr("devtree.ctx_rename_ch"))
             act_rename.triggered.connect(lambda: self._rename_channel_prompt(
                 data["device_id"],
                 data["channel_no"],
                 data["channel_name"]
             ))
 
-            act_disable = menu.addAction(svg_icon("x", "#F59E0B", 14), "停用此通道")
+            act_disable = menu.addAction(svg_icon("x", "#F59E0B", 14), tr("devtree.ctx_disable_ch"))
             act_disable.triggered.connect(lambda: self._disable_channel(
                 data["device_id"],
                 data["channel_no"],
@@ -649,7 +650,7 @@ class DeviceTreeWidget(QWidget):
             ))
 
             menu.addSeparator()
-            act_manage = menu.addAction(svg_icon("monitor", "#CBD5E1", 14), "打开通道管理")
+            act_manage = menu.addAction(svg_icon("monitor", "#CBD5E1", 14), tr("devtree.ctx_open_ch_mgr"))
             act_manage.triggered.connect(lambda: self._open_channel_management(data["device_id"]))
 
         menu.exec_(self.tree.mapToGlobal(pos))
@@ -667,8 +668,8 @@ class DeviceTreeWidget(QWidget):
         from PyQt5.QtWidgets import QInputDialog
         new_name, ok = QInputDialog.getText(
             self,
-            "重命名通道",
-            f"请输入通道 {channel_no} 的自定义显示名称:",
+            tr("devtree.rename_ch_title"),
+            tr("devtree.rename_ch_prompt", channel_no=channel_no),
             text=current_name
         )
         if ok and new_name.strip():
@@ -676,11 +677,12 @@ class DeviceTreeWidget(QWidget):
             self.refresh_devices()
 
     def _disable_channel(self, device_id: str, channel_no: int, channel_name: str):
-        reply = QMessageBox.question(
+        reply = msg_box_exec(
             self,
-            "停用通道确认",
-            f"确定要停用通道 [{channel_name}] (CH {channel_no}) 吗？\n\n停用后该通道在资源树和预览分屏中将不再显示。\n可随时在【通道管理】中重新启用。",
-            QMessageBox.Yes | QMessageBox.No
+            QMessageBox.Question,
+            tr("devtree.disable_ch_title"),
+            tr("devtree.disable_ch_msg", channel_name=channel_name, channel_no=channel_no),
+            QMessageBox.Yes | QMessageBox.No,
         )
         if reply == QMessageBox.Yes:
             self.device_manager.set_channel_enabled(device_id, channel_no, False)
@@ -710,11 +712,12 @@ class DeviceTreeWidget(QWidget):
     def _confirm_delete(self, device_id: str):
         dev = self.device_manager.get_device(device_id)
         name = dev.name if dev else device_id
-        reply = QMessageBox.question(
+        reply = msg_box_exec(
             self,
-            "确认删除",
-            f"确定要删除设备 '{name}' 吗？",
-            QMessageBox.Yes | QMessageBox.No
+            QMessageBox.Question,
+            tr("devtree.delete_confirm_title"),
+            tr("devtree.delete_confirm_msg", name=name),
+            QMessageBox.Yes | QMessageBox.No,
         )
         if reply == QMessageBox.Yes:
             self.delete_device_requested.emit(device_id)
@@ -724,7 +727,7 @@ class DeviceTreeWidget(QWidget):
         """Handle export devices action, supporting selective device export."""
         devices = self.device_manager.list_devices()
         if not devices:
-            QMessageBox.information(self, "提示", "当前没有可导出的设备配置")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("devtree.no_devices_to_export"))
             return
 
         preselected = [device_id] if device_id else None
@@ -741,10 +744,11 @@ class DeviceTreeWidget(QWidget):
             data = self.device_manager.get_devices_export_data(selected_ids)
             json_str = json.dumps(data, ensure_ascii=False, indent=2)
             QApplication.clipboard().setText(json_str)
-            QMessageBox.information(
+            msg_box_exec(
                 self,
-                "复制成功",
-                f"已成功将选定的 {len(selected_ids)} 台设备配置复制到剪贴板！\n可直接粘贴到微信/邮件/文本文件，或发送至 Android 客户端。"
+                QMessageBox.Information,
+                tr("devtree.copy_success_title"),
+                tr("devtree.copy_success_msg", count=len(selected_ids)),
             )
             return
 
@@ -759,22 +763,23 @@ class DeviceTreeWidget(QWidget):
 
         file_path, selected_filter = QFileDialog.getSaveFileName(
             self,
-            "导出设备配置备份",
+            tr("devtree.export_save_title"),
             default_name,
-            "Excel 表格 (*.xlsx);;CSV 文本表格 (*.csv);;JSON 文件 (*.json);;所有文件 (*.*)"
+            tr("devtree.export_file_filter"),
         )
         if not file_path:
             return
 
         success = self.device_manager.export_devices(file_path, device_ids=selected_ids)
         if success:
-            QMessageBox.information(
+            msg_box_exec(
                 self,
-                "导出成功",
-                f"成功导出选定的 {len(selected_ids)} 台设备配置到:\n{file_path}"
+                QMessageBox.Information,
+                tr("devtree.export_success_title"),
+                tr("devtree.export_success_msg", count=len(selected_ids), path=file_path),
             )
         else:
-            QMessageBox.critical(self, "导出失败", "导出设备配置文件时发生错误，请查看运行日志")
+            msg_box_exec(self, QMessageBox.Critical, tr("devtree.export_fail_title"), tr("devtree.export_fail_msg"))
 
     def on_download_template_clicked(self):
         """Allow users to download standard Excel/CSV batch import templates."""
@@ -782,9 +787,9 @@ class DeviceTreeWidget(QWidget):
         default_path = "weviewcam_import_template.xlsx"
         file_path, _ = QFileDialog.getSaveFileName(
             self,
-            "保存批量导入模板",
+            tr("devtree.template_save_title"),
             default_path,
-            "Excel 工作簿 (*.xlsx);;CSV 表格 (*.csv);;所有文件 (*.*)"
+            tr("devtree.template_file_filter"),
         )
         if not file_path:
             return
@@ -796,26 +801,40 @@ class DeviceTreeWidget(QWidget):
             ok = DeviceExcelHelper.generate_template_excel(file_path)
 
         if ok:
-            QMessageBox.information(
+            msg_box_exec(
                 self,
-                "模板下载成功",
-                f"已生成标准批量导入模板文件:\n{file_path}\n\n"
-                f"【填写建议】:\n"
-                f"1. 打开表格按照样例填写设备 IP、端口、账号、密码及通道。\n"
-                f"2. 若未知通道号可留空，系统连接后自动探测拉取。\n"
-                f"3. 填写完成后，点击【📥 批量导入设备】选择该文件即可批量上线！"
+                QMessageBox.Information,
+                tr("devtree.template_success_title"),
+                tr("devtree.template_success_msg", path=file_path),
             )
         else:
-            QMessageBox.warning(self, "下载失败", "生成导入模板失败，请检查保存路径权限。")
+            msg_box_exec(self, QMessageBox.Warning, tr("devtree.template_fail_title"), tr("devtree.template_fail_msg"))
+
+    def _ask_import_mode(self, prompt_text: str) -> Optional[bool]:
+        """Prompt user to choose merge vs overwrite import mode. Returns None if cancelled."""
+        msg_box = QMessageBox(self)
+        msg_box.setWindowTitle(tr("devtree.import_mode_title"))
+        msg_box.setText(prompt_text)
+        msg_box.setInformativeText(tr("devtree.import_mode_info"))
+        btn_merge = msg_box.addButton(tr("devtree.import_mode_merge"), QMessageBox.ActionRole)
+        btn_overwrite = msg_box.addButton(tr("devtree.import_mode_overwrite"), QMessageBox.DestructiveRole)
+        btn_cancel = msg_box.addButton(tr("common.cancel"), QMessageBox.RejectRole)
+        msg_box.setDefaultButton(btn_merge)
+
+        msg_box.exec_()
+        clicked = msg_box.clickedButton()
+        if clicked == btn_cancel or clicked is None:
+            return None
+        return clicked == btn_overwrite
 
     def on_import_clicked(self):
         """Handle import devices action."""
-        from PyQt5.QtWidgets import QFileDialog, QMessageBox, QMenu
+        from PyQt5.QtWidgets import QFileDialog, QMenu
         menu = QMenu(self)
         menu.setStyleSheet("QMenu { background-color: #21262d; border: 1px solid #30363d; color: #c9d1d9; }")
-        act_file = menu.addAction("📁 导入表格/备份文件 (.xlsx / .csv / .json)")
-        act_clip = menu.addAction("📋 从剪贴板粘贴配置导入")
-        act_template = menu.addAction("📥 下载标准批量导入模板 (Excel / CSV)...")
+        act_file = menu.addAction(tr("devtree.import_menu_file"))
+        act_clip = menu.addAction(tr("devtree.import_menu_clip"))
+        act_template = menu.addAction(tr("devtree.import_menu_template"))
         chosen = menu.exec_(self.btn_import.mapToGlobal(self.btn_import.rect().bottomLeft()))
         if not chosen:
             return
@@ -830,76 +849,59 @@ class DeviceTreeWidget(QWidget):
 
         file_path, _ = QFileDialog.getOpenFileName(
             self,
-            "选择要导入的设备配置或表格",
+            tr("devtree.import_open_title"),
             "",
-            "所有支持文件 (*.xlsx *.csv *.json);;Excel 表格 (*.xlsx);;CSV 文本表格 (*.csv);;JSON 文件 (*.json);;所有文件 (*.*)"
+            tr("devtree.import_open_filter"),
         )
         if not file_path:
             return
 
-        msg_box = QMessageBox(self)
-        msg_box.setWindowTitle("选择导入模式")
-        msg_box.setText("请选择设备配置的导入模式：")
-        msg_box.setInformativeText(
-            "【增量合并】：若已存在相同设备则更新覆盖，新设备自动追加（推荐）。\n"
-            "【完全覆盖】：清空当前所有设备，完全替换为备份文件内容。"
-        )
-        btn_merge = msg_box.addButton("增量合并", QMessageBox.ActionRole)
-        btn_overwrite = msg_box.addButton("完全覆盖", QMessageBox.DestructiveRole)
-        btn_cancel = msg_box.addButton("取消", QMessageBox.RejectRole)
-        msg_box.setDefaultButton(btn_merge)
-
-        msg_box.exec_()
-        clicked = msg_box.clickedButton()
-        if clicked == btn_cancel:
+        is_overwrite = self._ask_import_mode(tr("devtree.import_mode_file_prompt"))
+        if is_overwrite is None:
             return
 
-        is_overwrite = (clicked == btn_overwrite)
         success, message, count = self.device_manager.import_devices(file_path, overwrite=is_overwrite)
         if success:
             self.refresh_devices()
-            QMessageBox.information(self, "导入完成", f"{message}\n设备列表已自动刷新。")
+            msg_box_exec(self, QMessageBox.Information, tr("devtree.import_done_title"), tr("devtree.import_done_msg", message=message))
         else:
-            QMessageBox.warning(self, "导入提示", message)
+            msg_box_exec(self, QMessageBox.Warning, tr("devtree.import_warn_title"), message)
 
     def on_paste_import_clicked(self):
         """Import configuration directly from clipboard."""
-        from PyQt5.QtWidgets import QApplication, QMessageBox, QInputDialog
+        from PyQt5.QtWidgets import QApplication, QInputDialog
         clipboard = QApplication.clipboard()
         text = clipboard.text().strip()
         if not text:
             text, ok = QInputDialog.getMultiLineText(
                 self,
-                "从剪贴板粘贴配置",
-                "剪贴板为空，请将 JSON 备份配置直接粘贴到下方输入框中:",
+                tr("devtree.paste_import_title"),
+                tr("devtree.paste_import_prompt"),
                 ""
             )
             if not ok or not text.strip():
                 return
             text = text.strip()
 
-        msg_box = QMessageBox(self)
-        msg_box.setWindowTitle("选择导入模式")
-        msg_box.setText("已读取到配置文本，请选择导入模式：")
-        msg_box.setInformativeText(
-            "【增量合并】：若已存在相同设备则更新覆盖，新设备自动追加（推荐）。\n"
-            "【完全覆盖】：清空当前所有设备，完全替换为配置内容。"
-        )
-        btn_merge = msg_box.addButton("增量合并", QMessageBox.ActionRole)
-        btn_overwrite = msg_box.addButton("完全覆盖", QMessageBox.DestructiveRole)
-        btn_cancel = msg_box.addButton("取消", QMessageBox.RejectRole)
-        msg_box.setDefaultButton(btn_merge)
-
-        msg_box.exec_()
-        clicked = msg_box.clickedButton()
-        if clicked == btn_cancel:
+        is_overwrite = self._ask_import_mode(tr("devtree.import_mode_clip_prompt"))
+        if is_overwrite is None:
             return
 
-        is_overwrite = (clicked == btn_overwrite)
         success, message, count = self.device_manager.import_devices_from_text(text, overwrite=is_overwrite)
         if success:
             self.refresh_devices()
-            QMessageBox.information(self, "导入完成", f"{message}\n设备列表已自动刷新。")
+            msg_box_exec(self, QMessageBox.Information, tr("devtree.import_done_title"), tr("devtree.import_done_msg", message=message))
         else:
-            QMessageBox.warning(self, "导入提示", message)
+            msg_box_exec(self, QMessageBox.Warning, tr("devtree.import_warn_title"), message)
+
+    def retranslate_ui(self):
+        """Update device tree header, tooltips, and tree items on live language switch."""
+        self.title_label.setText(tr("devtree.title"))
+        self.btn_add.setToolTip(tr("devtree.tip_add"))
+        self.btn_export.setToolTip(tr("devtree.tip_export"))
+        self.btn_import.setToolTip(tr("devtree.tip_import"))
+        self.btn_discover.setToolTip(tr("devtree.tip_discover"))
+        self.btn_refresh.setToolTip(tr("devtree.tip_refresh"))
+        self._apply_timer_interval()
+        self.refresh_devices(keep_expanded=True)
 

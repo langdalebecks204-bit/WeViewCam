@@ -13,6 +13,7 @@ import os
 from typing import List, Dict, Any, Tuple, Optional
 
 from core.logger import get_logger
+from core.i18n import tr
 
 logger = get_logger("DeviceExcelHelper")
 
@@ -41,68 +42,31 @@ TEMPLATE_HEADERS = [
     COL_RTSP_PORT
 ]
 
-TEMPLATE_SAMPLE_ROWS = [
-    [
-        "示例1: 办公楼海康NVR",
-        "192.168.1.100",
-        "8000",
-        "hikvision",
-        "admin",
-        "Abc12345",
-        "1",
-        "1楼正门大堂",
-        "是",
-        "554"
-    ],
-    [
-        "示例1: 办公楼海康NVR",
-        "192.168.1.100",
-        "8000",
-        "hikvision",
-        "admin",
-        "Abc12345",
-        "2",
-        "2楼东侧走廊",
-        "是",
-        "554"
-    ],
-    [
-        "示例2: 仓库大华NVR(整机导入/免填通道)",
-        "192.168.1.101",
-        "37777",
-        "dahua",
-        "admin",
-        "Admin@888",
-        "",
-        "",
-        "",
-        "554"
-    ],
-    [
-        "示例3: 独立ONVIF摄像头",
-        "192.168.1.102",
-        "80",
-        "onvif",
-        "admin",
-        "Admin123",
-        "1",
-        "地库西入口",
-        "是",
-        "554"
-    ],
-    [
-        "示例4: 标准RTSP流摄像头",
-        "192.168.1.103",
-        "554",
-        "rtsp",
-        "admin",
-        "Admin123",
-        "1",
-        "周界红外相机",
-        "是",
-        "554"
+
+def _get_template_headers() -> List[str]:
+    return [
+        tr("excel.col_dev_name"),
+        tr("excel.col_dev_ip"),
+        tr("excel.col_port"),
+        tr("excel.col_protocol"),
+        tr("excel.col_username"),
+        tr("excel.col_password"),
+        tr("excel.col_channel_no"),
+        tr("excel.col_channel_name"),
+        tr("excel.col_channel_enabled"),
+        tr("excel.col_rtsp_port"),
     ]
-]
+
+
+def _get_sample_rows() -> List[List[Any]]:
+    yes_val = tr("common.yes")
+    return [
+        [tr("excel.sample1_dev"), "192.168.1.100", "8000", "hikvision", "admin", "Abc12345", "1", tr("excel.sample1_ch1"), yes_val, "554"],
+        [tr("excel.sample1_dev"), "192.168.1.100", "8000", "hikvision", "admin", "Abc12345", "2", tr("excel.sample1_ch2"), yes_val, "554"],
+        [tr("excel.sample2_dev"), "192.168.1.101", "37777", "dahua", "admin", "Admin@888", "", "", "", "554"],
+        [tr("excel.sample3_dev"), "192.168.1.102", "80", "onvif", "admin", "Admin123", "1", tr("excel.sample3_ch1"), yes_val, "554"],
+        [tr("excel.sample4_dev"), "192.168.1.103", "554", "rtsp", "admin", "Admin123", "1", tr("excel.sample4_ch1"), yes_val, "554"],
+    ]
 
 
 class DeviceExcelHelper:
@@ -117,8 +81,8 @@ class DeviceExcelHelper:
                 os.makedirs(dir_name, exist_ok=True)
             with open(file_path, "w", encoding="utf-8-sig", newline="") as f:
                 writer = csv.writer(f)
-                writer.writerow(TEMPLATE_HEADERS)
-                for r in TEMPLATE_SAMPLE_ROWS:
+                writer.writerow(_get_template_headers())
+                for r in _get_sample_rows():
                     writer.writerow(r)
             return True
         except Exception as e:
@@ -135,7 +99,9 @@ class DeviceExcelHelper:
 
             wb = openpyxl.Workbook()
             ws = wb.active
-            ws.title = "设备与通道导入模板"
+            ws.title = tr("excel.sheet_template")
+            headers = _get_template_headers()
+            sample_rows = _get_sample_rows()
 
             # Header styling
             header_font = Font(name="微软雅黑", size=11, bold=True, color="FFFFFF")
@@ -151,16 +117,16 @@ class DeviceExcelHelper:
             )
 
             # Write header
-            ws.append(TEMPLATE_HEADERS)
+            ws.append(headers)
             ws.row_dimensions[1].height = 28
-            for col_num in range(1, len(TEMPLATE_HEADERS) + 1):
+            for col_num in range(1, len(headers) + 1):
                 cell = ws.cell(row=1, column=col_num)
                 cell.font = header_font
                 cell.fill = header_fill
                 cell.alignment = center_align
 
             # Write samples
-            for r_idx, row_data in enumerate(TEMPLATE_SAMPLE_ROWS, start=2):
+            for r_idx, row_data in enumerate(sample_rows, start=2):
                 ws.append(row_data)
                 ws.row_dimensions[r_idx].height = 22
                 for col_num in range(1, len(row_data) + 1):
@@ -185,19 +151,19 @@ class DeviceExcelHelper:
                 ws.column_dimensions[col_letter].width = max(max_len + 4, 12)
 
             # Add instruction sheet
-            ws_readme = wb.create_sheet(title="填写说明与规范")
+            ws_readme = wb.create_sheet(title=tr("excel.sheet_readme"))
             ws_readme.views.sheetView[0].showGridLines = True
             readme_lines = [
-                ("📋 WeViewCam 批量导入设备与通道数据填写指南", ""),
+                (tr("excel.readme_title"), ""),
                 ("", ""),
-                ("1. 必填字段", "设备名称*、设备IP*、登录账号*、登录密码* 为必填项。"),
-                ("2. 端口与协议", "管理端口若留空：海康默认 8000，大华默认 37777，ONVIF默认 80，RTSP默认 554。"),
-                ("3. 协议支持类型", "支持填写: hikvision (或海康)、dahua (或大华)、onvif、rtsp。"),
-                ("4. 通道填写模式 (两种均支持)", ""),
-                ("   - 模式一【单通道一行 (推荐)】", "同一台 NVR 可多行填写（保持设备名称和IP相同），每行填写一个通道号及自定义名称。"),
-                ("   - 模式二【仅录入整机】", "初期若未知通道明细，通道号和名称可留空！系统导入后，联网自动探查拉取该 NVR 物理通道。"),
-                ("5. 是否启用", "选填：填'是'/'1'/'启用'表示开启；填'否'/'0'/'停用'表示禁用该通道。默认为启用。"),
-                ("6. 安全提示", "本文件仅供您本地批量导入使用，不会上传任何外部云端，请妥善保管好您的设备密码。")
+                (tr("excel.readme_1_k"), tr("excel.readme_1_v")),
+                (tr("excel.readme_2_k"), tr("excel.readme_2_v")),
+                (tr("excel.readme_3_k"), tr("excel.readme_3_v")),
+                (tr("excel.readme_4_k"), ""),
+                (tr("excel.readme_4a_k"), tr("excel.readme_4a_v")),
+                (tr("excel.readme_4b_k"), tr("excel.readme_4b_v")),
+                (tr("excel.readme_5_k"), tr("excel.readme_5_v")),
+                (tr("excel.readme_6_k"), tr("excel.readme_6_v")),
             ]
             for r_line in readme_lines:
                 ws_readme.append(list(r_line))
@@ -244,7 +210,7 @@ class DeviceExcelHelper:
                         for ch in channels:
                             ch_no = ch.get("channel_no", "")
                             ch_name = ch.get("name", "")
-                            ch_en = "是" if ch.get("is_enabled", True) else "否"
+                            ch_en = tr("common.yes") if ch.get("is_enabled", True) else tr("common.no")
                             writer.writerow([d_name, d_ip, d_port, d_proto, d_user, d_pwd, ch_no, ch_name, ch_en, d_rtsp])
             return True
         except Exception as e:
@@ -262,7 +228,8 @@ class DeviceExcelHelper:
             wb = openpyxl.Workbook()
             # Sheet 1: Detailed Channels
             ws_ch = wb.active
-            ws_ch.title = "通道明细表"
+            ws_ch.title = tr("excel.sheet_channels")
+            headers = _get_template_headers()
 
             # Styling
             header_font = Font(name="微软雅黑", size=11, bold=True, color="FFFFFF")
@@ -277,9 +244,9 @@ class DeviceExcelHelper:
                 bottom=Side(style='thin', color='E0E0E0')
             )
 
-            ws_ch.append(TEMPLATE_HEADERS)
+            ws_ch.append(headers)
             ws_ch.row_dimensions[1].height = 26
-            for col_idx in range(1, len(TEMPLATE_HEADERS) + 1):
+            for col_idx in range(1, len(headers) + 1):
                 cell = ws_ch.cell(row=1, column=col_idx)
                 cell.font = header_font
                 cell.fill = header_fill
@@ -310,7 +277,7 @@ class DeviceExcelHelper:
                     for ch in channels:
                         ch_no = ch.get("channel_no", "")
                         ch_name = ch.get("name", "")
-                        ch_en = "是" if ch.get("is_enabled", True) else "否"
+                        ch_en = tr("common.yes") if ch.get("is_enabled", True) else tr("common.no")
                         row_vals = [d_name, d_ip, d_port, d_proto, d_user, d_pwd, ch_no, ch_name, ch_en, d_rtsp]
                         ws_ch.append(row_vals)
                         ws_ch.row_dimensions[row_counter].height = 20
@@ -332,8 +299,11 @@ class DeviceExcelHelper:
                 ws_ch.column_dimensions[col_letter].width = max(max_len + 4, 12)
 
             # Sheet 2: Device Overview Summary
-            ws_dev = wb.create_sheet(title="设备汇总清单")
-            dev_headers = ["设备名称", "设备IP", "管理端口", "协议类型", "登录账号", "通道数量", "RTSP端口"]
+            ws_dev = wb.create_sheet(title=tr("excel.sheet_summary"))
+            dev_headers = [
+                tr("excel.sum_name"), tr("excel.sum_ip"), tr("excel.sum_port"),
+                tr("excel.sum_proto"), tr("excel.sum_user"), tr("excel.sum_ch_count"), tr("excel.sum_rtsp"),
+            ]
             ws_dev.append(dev_headers)
             ws_dev.row_dimensions[1].height = 26
             for col_idx in range(1, len(dev_headers) + 1):
@@ -350,7 +320,7 @@ class DeviceExcelHelper:
                     dev.get("port", 8000),
                     dev.get("protocol", "hikvision"),
                     dev.get("username", ""),
-                    f"{ch_count} 路" if ch_count > 0 else "未探测",
+                    tr("excel.ch_count_fmt", count=ch_count) if ch_count > 0 else tr("excel.ch_unprobed"),
                     dev.get("rtsp_port", 554)
                 ]
                 ws_dev.append(row_vals)
@@ -393,7 +363,7 @@ class DeviceExcelHelper:
         elif ext in (".csv", ".txt"):
             raw_rows = DeviceExcelHelper._read_csv_rows(file_path)
         else:
-            raise ValueError(f"不支持的表格格式: {ext} (仅支持 .xlsx, .csv)")
+            raise ValueError(tr("excel.err_unsupported_fmt", ext=ext))
 
         if not raw_rows:
             return []
@@ -436,7 +406,7 @@ class DeviceExcelHelper:
 
             if group_key not in devices_map:
                 devices_map[group_key] = {
-                    "name": name or f"设备_{ip}",
+                    "name": name or tr("devdlg.default_dev_name", ip=ip),
                     "ip": ip,
                     "port": port,
                     "protocol": proto,
@@ -457,13 +427,13 @@ class DeviceExcelHelper:
             if str(raw_ch_no).strip():
                 try:
                     ch_no = int(float(raw_ch_no))
-                    is_en = raw_enabled not in ("否", "0", "false", "False", "停用", "禁用")
+                    is_en = raw_enabled.lower() not in ("否", "no", "0", "false", "停用", "禁用", "disabled")
                     # Check if channel already appended
                     existing_nos = {c["channel_no"] for c in devices_map[group_key]["channels"]}
                     if ch_no not in existing_nos:
                         devices_map[group_key]["channels"].append({
                             "channel_no": ch_no,
-                            "name": ch_name or f"通道 {ch_no}",
+                            "name": ch_name or tr("chmgr.default_ch_name", num=ch_no),
                             "is_enabled": is_en,
                             "is_online": True,
                             "is_ptz": False
@@ -508,7 +478,7 @@ class DeviceExcelHelper:
         wb = openpyxl.load_workbook(file_path, data_only=True)
         # Prefer '通道明细表' or '设备清单' or active sheet
         sheet = None
-        for s_name in ["通道明细表", "设备清单", "Sheet1"]:
+        for s_name in ["通道明细表", "Channel Details", "设备清单", "Device List", "Sheet1"]:
             if s_name in wb.sheetnames:
                 sheet = wb[s_name]
                 break
@@ -547,10 +517,13 @@ class DeviceExcelHelper:
                 continue
             name = str(col).strip().lower()
 
-            if any(k in name for k in ["设备名", "device_name", "设备名称", "name"]):
+            if any(k in name for k in ["通道名", "通道名称", "channel_name", "channel name"]):
+                if "channel_name" not in mapping:
+                    mapping["channel_name"] = idx
+            elif any(k in name for k in ["设备名", "device_name", "device name", "设备名称", "name"]):
                 if "name" not in mapping:
                     mapping["name"] = idx
-            elif any(k in name for k in ["设备ip", "ip地址", "ip_address", "ip"]):
+            elif any(k in name for k in ["设备ip", "device ip", "ip地址", "ip_address", "ip"]):
                 if "ip" not in mapping:
                     mapping["ip"] = idx
             elif any(k in name for k in ["管理端口", "设备端口", "port"]) and "rtsp" not in name:
@@ -565,15 +538,12 @@ class DeviceExcelHelper:
             elif any(k in name for k in ["密码", "password", "pwd"]):
                 if "password" not in mapping:
                     mapping["password"] = idx
-            elif any(k in name for k in ["通道号", "channel_no", "通道id"]):
+            elif any(k in name for k in ["通道号", "channel_no", "channel no", "通道id"]):
                 if "channel_no" not in mapping:
                     mapping["channel_no"] = idx
             elif any(k in name for k in ["通道明细", "通道列表", "channels_detail", "channels_summary", "通道信息"]):
                 if "channels_summary" not in mapping:
                     mapping["channels_summary"] = idx
-            elif any(k in name for k in ["通道名", "通道名称", "channel_name"]):
-                if "channel_name" not in mapping:
-                    mapping["channel_name"] = idx
             elif any(k in name for k in ["启用", "是否启用", "enabled", "状态"]):
                 if "enabled" not in mapping:
                     mapping["enabled"] = idx

@@ -10,6 +10,10 @@ import sys
 import ctypes
 import faulthandler
 
+_APP_DIR = os.path.dirname(os.path.abspath(__file__))
+if _APP_DIR not in sys.path:
+    sys.path.insert(0, _APP_DIR)
+
 # Avoid OpenSSL 3.0 legacy provider load failures when Hikvision SDK libcrypto.so.3 is in LD_LIBRARY_PATH
 os.environ.setdefault("CRYPTOGRAPHY_OPENSSL_NO_LEGACY", "1")
 

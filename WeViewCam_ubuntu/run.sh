@@ -6,9 +6,6 @@
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
-export CRYPTOGRAPHY_OPENSSL_NO_LEGACY=1
-export QT_ACCESSIBILITY=0
-export QT_LINUX_ACCESSIBILITY_ALWAYS_ON=0
 
 # 1. 搜寻并配置海康威视 Linux 64位 SDK 库文件目录
 HIK_SDK_DIR=""
@@ -78,7 +75,17 @@ else
 fi
 
 if [ -n "$NEW_LD_PATH" ]; then
-    export LD_LIBRARY_PATH="$NEW_LD_PATH:${LD_LIBRARY_PATH}"
+    INTERNAL_PREFIX=""
+    [ -d "$SCRIPT_DIR/_internal" ] && INTERNAL_PREFIX="$SCRIPT_DIR/_internal"
+    VENV_QT_PREFIX=""
+    if [ -z "$INTERNAL_PREFIX" ] && [ -d "$SCRIPT_DIR/.venv" ]; then
+        VENV_QT_DIR=$(find "$SCRIPT_DIR/.venv/lib" -maxdepth 6 -type d -path "*/PyQt5/Qt5/lib" 2>/dev/null | head -n 1)
+        [ -n "$VENV_QT_DIR" ] && VENV_QT_PREFIX="$VENV_QT_DIR"
+    fi
+    SYS_LIB_PREFIX=""
+    [ -d "/lib/x86_64-linux-gnu" ] && SYS_LIB_PREFIX="/lib/x86_64-linux-gnu"
+    [ -d "/usr/lib/x86_64-linux-gnu" ] && SYS_LIB_PREFIX="${SYS_LIB_PREFIX:+$SYS_LIB_PREFIX:}/usr/lib/x86_64-linux-gnu"
+    export LD_LIBRARY_PATH="${INTERNAL_PREFIX:+$INTERNAL_PREFIX:}${VENV_QT_PREFIX:+$VENV_QT_PREFIX:}${SYS_LIB_PREFIX:+$SYS_LIB_PREFIX:}$NEW_LD_PATH${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 fi
 
 # 确保视频播放基于 X11 窗口句柄渲染 (兼容 Ubuntu Wayland/X11 桌面)
@@ -86,8 +93,8 @@ if [ -z "$QT_QPA_PLATFORM" ]; then
     export QT_QPA_PLATFORM=xcb
 fi
 
-# 清除外部 QT_PLUGIN_PATH，防止加载系统不兼容的 libqxcb.so 导致崩溃
-unset QT_PLUGIN_PATH
+# 清除外部注入环境变量，防止 PYTHONPATH / LD_PRELOAD / QT_PLUGIN_PATH 劫持
+unset PYTHONPATH PYTHONHOME LD_PRELOAD PYTHONSTARTUP QT_PLUGIN_PATH
 
 # 强制 Python 标准输出和错误输出无缓冲，防止崩溃时日志丢失
 export PYTHONUNBUFFERED=1
@@ -95,13 +102,20 @@ export PYTHONUNBUFFERED=1
 # 确保日志目录存在
 mkdir -p "$SCRIPT_DIR/logs"
 
-# 检查并激活虚拟环境 (优先使用 Python3)
+# 优先使用 PyInstaller 打包后的原生 ELF 可执行程序
+if [ -x "$SCRIPT_DIR/WeViewCam" ]; then
+    "$SCRIPT_DIR/WeViewCam" "$@" 2>&1 | tee -a "$SCRIPT_DIR/logs/startup.log"
+    exit "${PIPESTATUS[0]}"
+fi
+
+# 检查并激活虚拟环境 (使用 -I 隔离模式忽略环境变量与 cwd sitecustomize.py)
 VENV_PYTHON="$SCRIPT_DIR/.venv/bin/python3"
 if [ -f "$VENV_PYTHON" ]; then
     echo "[Info] 正在使用虚拟环境: $SCRIPT_DIR/.venv"
-    source "$SCRIPT_DIR/.venv/bin/activate"
-    python3 -u "$SCRIPT_DIR/main.py" "$@" 2>&1 | tee -a "$SCRIPT_DIR/logs/startup.log"
+    "$VENV_PYTHON" -I -u "$SCRIPT_DIR/main.py" "$@" 2>&1 | tee -a "$SCRIPT_DIR/logs/startup.log"
+    exit "${PIPESTATUS[0]}"
 else
     echo "[Info] 使用系统默认 python3 启动..."
-    python3 -u "$SCRIPT_DIR/main.py" "$@" 2>&1 | tee -a "$SCRIPT_DIR/logs/startup.log"
+    python3 -I -u "$SCRIPT_DIR/main.py" "$@" 2>&1 | tee -a "$SCRIPT_DIR/logs/startup.log"
+    exit "${PIPESTATUS[0]}"
 fi

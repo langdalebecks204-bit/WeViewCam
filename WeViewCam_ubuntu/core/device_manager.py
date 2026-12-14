@@ -17,6 +17,7 @@ from core.base_adapter import (
     ProtocolType
 )
 from core.logger import get_logger
+from core.i18n import tr
 
 logger = get_logger("DeviceManager")
 
@@ -61,7 +62,11 @@ class DeviceManager:
         if not name or not name.strip():
             return False
         nm = name.strip()
-        default_prefixes = ("通道 ", "通道", "IP通道", "Camera", "Default Camera", "Ch ", "CH", "ch")
+        default_prefixes = (
+            "通道 ", "通道", "模拟通道 ", "数字通道 ", "IP通道",
+            "Camera", "Default Camera", "Ch ", "CH", "ch",
+            "Channel ", "Analog Channel ", "Digital Channel ",
+        )
         for prefix in default_prefixes:
             if nm.startswith(prefix):
                 rest = nm[len(prefix):].strip()
@@ -234,7 +239,7 @@ class DeviceManager:
             device.device_id = str(uuid.uuid4())
 
         if device.device_id in self._devices:
-            return False, f"设备 ID {device.device_id} 已存在"
+            return False, tr("devmgr.err_id_exists", id=device.device_id)
 
         # Check for duplicate IP and Port
         for dev in self._devices.values():
@@ -436,7 +441,7 @@ class DeviceManager:
             return False
         for ch in dev.channels:
             if ch.channel_no == channel_no:
-                ch.name = name.strip() or f"通道 {channel_no}"
+                ch.name = name.strip() or tr("chmgr.default_ch_name", num=channel_no)
                 ch.is_enabled = True
                 ch.is_ptz = is_ptz
                 self.save_devices()
@@ -444,7 +449,7 @@ class DeviceManager:
 
         new_ch = ChannelInfo(
             channel_no=channel_no,
-            name=name.strip() or f"通道 {channel_no}",
+            name=name.strip() or tr("chmgr.default_ch_name", num=channel_no),
             is_online=True,
             is_ptz=is_ptz,
             device_id=device_id,
@@ -494,14 +499,14 @@ class DeviceManager:
                 if channels:
                     online_cnt = sum(1 for c in channels if c.is_online)
                     offline_cnt = len(channels) - online_cnt
-                    return True, f"连接成功！获取到 {len(channels)} 个通道 ({online_cnt} 在线, {offline_cnt} 离线)", channels
+                    return True, tr("devmgr.test_ok_channels", total=len(channels), online=online_cnt, offline=offline_cnt), channels
                 else:
-                    return True, "连接成功！但未能枚举到通道（可能为特殊存储设备或通道未就绪）", []
+                    return True, tr("devmgr.test_ok_no_channels"), []
             else:
-                return False, "连接失败，请检查 IP、端口、用户名和密码", []
+                return False, tr("devmgr.test_fail"), []
         except Exception as e:
             logger.exception(f"测试连接时发生未预期异常: {e}")
-            return False, f"连接发生异常: {str(e)}", []
+            return False, tr("devmgr.test_exception", err=str(e)), []
     def save_devices(self):
         """Serialize devices to JSON config file."""
         os.makedirs(os.path.dirname(self.config_path), exist_ok=True)
@@ -542,7 +547,7 @@ class DeviceManager:
     def _normalize_device_dict(self, raw: dict) -> dict:
         """Normalize raw dictionary to standard format handling camelCase and snake_case."""
         device_id = raw.get("device_id") or raw.get("deviceId") or str(uuid.uuid4())
-        name = raw.get("name") or "未命名设备"
+        name = raw.get("name") or tr("devmgr.unnamed_device")
         ip = raw.get("ip") or "127.0.0.1"
         port = int(raw.get("port") or 8000)
         username = raw.get("username") or "admin"
@@ -555,7 +560,7 @@ class DeviceManager:
         normalized_channels = []
         for ch in channels_raw:
             ch_no = int(ch.get("channel_no") or ch.get("channelNo") or 1)
-            ch_name = ch.get("name") or f"通道 {ch_no}"
+            ch_name = ch.get("name") or tr("chmgr.default_ch_name", num=ch_no)
             is_online = ch.get("is_online", ch.get("isOnline", True))
             is_ptz = ch.get("is_ptz", ch.get("isPtz", False))
             is_enabled = ch.get("is_enabled", ch.get("isEnabled", ch.get("enabled", True)))
@@ -655,7 +660,7 @@ class DeviceManager:
     def import_devices(self, source_path: str, overwrite: bool = False) -> Tuple[bool, str, int]:
         """Import devices from a backup JSON, Excel (.xlsx), or CSV file with robust checks."""
         if not os.path.exists(source_path):
-            return False, f"文件不存在: {source_path}", 0
+            return False, tr("devmgr.err_file_not_found", path=source_path), 0
 
         ext = os.path.splitext(source_path)[1].lower()
         if ext in (".xlsx", ".xlsm", ".csv"):
@@ -665,18 +670,12 @@ class DeviceManager:
                 return self.import_devices_from_list(raw_list, overwrite=overwrite)
             except Exception as e:
                 logger.error(f"解析表格文件 ({source_path}) 失败: {e}")
-                return False, f"解析表格失败: {str(e)}", 0
+                return False, tr("devmgr.err_parse_table", err=str(e)), 0
 
         try:
             file_size = os.path.getsize(source_path)
             if file_size == 0:
-                return False, (
-                    "选择的文件大小为 0 字节 (空文件)。\n\n"
-                    "【排查提示】：\n"
-                    "1. 若此文件通过微信/QQ等传输，请先在聊天窗口点击该文件完成【下载】或【另存为】到电脑（未下载时本地仅为 0 字节占位符）。\n"
-                    "2. 若通过 USB 传输，请确认文件在电脑上已拷贝完整。\n"
-                    "3. 您也可以在 Android 端选择【复制配置到剪贴板】，并在电脑端使用【从剪贴板导入】。"
-                ), 0
+                return False, tr("devmgr.err_empty_file"), 0
 
             with open(source_path, "rb") as f:
                 raw_bytes = f.read()
@@ -684,12 +683,12 @@ class DeviceManager:
             return self.import_devices_from_bytes(raw_bytes, overwrite=overwrite)
         except Exception as e:
             logger.error(f"导入设备配置文件读取异常: {e}")
-            return False, f"读取备份文件失败: {str(e)}", 0
+            return False, tr("devmgr.err_read_backup", err=str(e)), 0
 
     def import_devices_from_bytes(self, raw_bytes: bytes, overwrite: bool = False) -> Tuple[bool, str, int]:
         """Import devices from raw bytes with auto encoding detection (UTF-8, UTF-8-BOM, UTF-16)."""
         if not raw_bytes or not raw_bytes.strip():
-            return False, "备份文件内容为空 (0 字节)，未读取到有效数据", 0
+            return False, tr("devmgr.err_empty_bytes"), 0
 
         # Auto-detect UTF-16 vs UTF-8 BOM vs UTF-8
         if raw_bytes.startswith(b"\xff\xfe") or raw_bytes.startswith(b"\xfe\xff"):
@@ -702,21 +701,23 @@ class DeviceManager:
     def import_devices_from_text(self, text: str, overwrite: bool = False) -> Tuple[bool, str, int]:
         """Import devices directly from JSON string."""
         if not text:
-            return False, "传入的配置文本为空", 0
+            return False, tr("devmgr.err_empty_text"), 0
 
         clean_text = text.strip().lstrip("\ufeff\x00 \t\r\n")
         if not clean_text:
-            return False, "配置文本去除空字符后为空", 0
+            return False, tr("devmgr.err_blank_text"), 0
 
         try:
             content = json.loads(clean_text)
         except json.JSONDecodeError as jde:
             preview = clean_text[:100] if len(clean_text) > 100 else clean_text
             logger.error(f"JSON 解析失败 ({jde.msg}, line {jde.lineno}, col {jde.colno}): {preview!r}")
-            return False, (
-                f"备份内容不是合法的 JSON 格式 ({jde.msg}，第{jde.lineno}行第{jde.colno}列)。\n\n"
-                f"文本前缀: {preview!r}\n"
-                f"请核对文件内容是否完整。"
+            return False, tr(
+                "devmgr.err_invalid_json",
+                msg=jde.msg,
+                lineno=jde.lineno,
+                colno=jde.colno,
+                preview=repr(preview),
             ), 0
 
         if isinstance(content, dict):
@@ -724,14 +725,14 @@ class DeviceManager:
         elif isinstance(content, list):
             raw_list = content
         else:
-            return False, "无效的配置文件格式，顶层结构必须为列表或包含 devices 的字典", 0
+            return False, tr("devmgr.err_invalid_format"), 0
 
         return self.import_devices_from_list(raw_list, overwrite=overwrite)
 
     def import_devices_from_list(self, raw_list: List[Dict[str, Any]], overwrite: bool = False) -> Tuple[bool, str, int]:
         """Core worker to import devices from a standardized list of dicts."""
         if not raw_list:
-            return False, "导入数据中没有检测到任何设备", 0
+            return False, tr("devmgr.err_no_devices_detected"), 0
 
         try:
             if overwrite:
@@ -783,10 +784,10 @@ class DeviceManager:
                 imported_count += 1
 
             self.save_devices()
-            return True, f"成功导入 {imported_count} 台设备配置", imported_count
+            return True, tr("devmgr.import_success", count=imported_count), imported_count
         except Exception as e:
             logger.error(f"导入设备配置异常: {e}")
-            return False, f"导入处理失败: {str(e)}", 0
+            return False, tr("devmgr.import_fail", err=str(e)), 0
 
     def load_devices(self):
         """Load devices from JSON config file."""

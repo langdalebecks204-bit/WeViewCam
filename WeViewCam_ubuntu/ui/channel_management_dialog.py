@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import (
 from PyQt5.QtGui import QColor, QFont
 from core.base_adapter import DeviceInfo, ChannelInfo
 from core.device_manager import DeviceManager
+from core.i18n import tr, msg_box_exec
 
 
 class AddChannelDialog(QDialog):
@@ -21,7 +22,7 @@ class AddChannelDialog(QDialog):
     def __init__(self, device_id: str, default_channel_no: int, parent=None):
         super().__init__(parent)
         self.device_id = device_id
-        self.setWindowTitle("添加监控通道")
+        self.setWindowTitle(tr("chmgr.add_dlg_title"))
         self.setFixedSize(380, 220)
         self.setModal(True)
         self._init_ui(default_channel_no)
@@ -37,25 +38,25 @@ class AddChannelDialog(QDialog):
         self.spin_no = QSpinBox(self)
         self.spin_no.setRange(1, 256)
         self.spin_no.setValue(default_no)
-        form.addRow("通道编号 (CH):", self.spin_no)
+        form.addRow(tr("chmgr.label_ch_no"), self.spin_no)
 
         self.edit_name = QLineEdit(self)
-        self.edit_name.setPlaceholderText("例如: 西侧仓库高空球机")
-        self.edit_name.setText(f"通道 {default_no}")
-        form.addRow("通道名称:", self.edit_name)
+        self.edit_name.setPlaceholderText(tr("chmgr.ch_name_placeholder"))
+        self.edit_name.setText(tr("chmgr.default_ch_name", num=default_no))
+        form.addRow(tr("chmgr.label_ch_name"), self.edit_name)
 
-        self.check_ptz = QCheckBox("支持云台控制 (PTZ 球机)", self)
+        self.check_ptz = QCheckBox(tr("chmgr.check_ptz"), self)
         form.addRow("", self.check_ptz)
 
         layout.addLayout(form)
         layout.addStretch()
 
         btn_box = QHBoxLayout()
-        btn_cancel = QPushButton("取消", self)
+        btn_cancel = QPushButton(tr("common.cancel"), self)
         btn_cancel.clicked.connect(self.reject)
         btn_box.addWidget(btn_cancel)
 
-        btn_ok = QPushButton("确定添加", self)
+        btn_ok = QPushButton(tr("chmgr.btn_confirm_add"), self)
         btn_ok.setStyleSheet("background-color: #0e78ff; color: white; font-weight: bold;")
         btn_ok.clicked.connect(self.accept)
         btn_box.addWidget(btn_ok)
@@ -75,7 +76,7 @@ class ChannelManagementDialog(QDialog):
         self.device_id = device_id
         self.dev = self.device_manager.get_device(device_id)
 
-        title = f"通道管理 - {self.dev.name if self.dev else device_id}"
+        title = tr("chmgr.title", name=self.dev.name if self.dev else device_id)
         self.setWindowTitle(title)
         self.setMinimumSize(780, 500)
         self.resize(840, 540)
@@ -91,7 +92,7 @@ class ChannelManagementDialog(QDialog):
 
         # Header bar
         header_box = QHBoxLayout()
-        self.lbl_title = QLabel(f"设备通道列表 ({self.dev.ip}:{self.dev.port})" if self.dev else "", self)
+        self.lbl_title = QLabel(tr("chmgr.header_list", ip=self.dev.ip, port=self.dev.port) if self.dev else "", self)
         self.lbl_title.setStyleSheet("font-size: 14px; font-weight: bold; color: #58a6ff;")
         header_box.addWidget(self.lbl_title)
 
@@ -108,24 +109,24 @@ class ChannelManagementDialog(QDialog):
         act_box = QHBoxLayout()
         act_box.setSpacing(8)
 
-        self.btn_add = QPushButton(" 添加通道", self)
+        self.btn_add = QPushButton(tr("chmgr.btn_add"), self)
         apply_icon(self.btn_add, "plus", "#FFFFFF", 14)
         self.btn_add.setStyleSheet("background-color: #15803D; color: #FFFFFF; border: 1px solid #22C55E; font-weight: 600;")
         self.btn_add.clicked.connect(self._on_add_channel)
         act_box.addWidget(self.btn_add)
 
-        self.btn_enable_all = QPushButton(" 全部启用", self)
+        self.btn_enable_all = QPushButton(tr("chmgr.btn_enable_all"), self)
         apply_icon(self.btn_enable_all, "check", "#CBD5E1", 14)
         self.btn_enable_all.clicked.connect(lambda: self._on_batch_toggle(True))
         act_box.addWidget(self.btn_enable_all)
 
-        self.btn_enable_online = QPushButton(" 启用在线通道", self)
+        self.btn_enable_online = QPushButton(tr("chmgr.btn_enable_online"), self)
         apply_icon(self.btn_enable_online, "check-circle", "#22C55E", 14)
-        self.btn_enable_online.setToolTip("仅将当前在线的通道设为启用")
+        self.btn_enable_online.setToolTip(tr("chmgr.tip_enable_online"))
         self.btn_enable_online.clicked.connect(self._on_enable_online_only)
         act_box.addWidget(self.btn_enable_online)
 
-        self.btn_disable_all = QPushButton(" 全部停用", self)
+        self.btn_disable_all = QPushButton(tr("chmgr.btn_disable_all"), self)
         apply_icon(self.btn_disable_all, "x", "#F87171", 14)
         self.btn_disable_all.clicked.connect(lambda: self._on_batch_toggle(False))
         act_box.addWidget(self.btn_disable_all)
@@ -137,7 +138,14 @@ class ChannelManagementDialog(QDialog):
         # Channels Tree (Flat Table View, Python 3.12 100% 杜绝 SIGSEGV)
         self.table = QTreeWidget(self)
         self.table.setColumnCount(6)
-        self.table.setHeaderLabels(["通道编号", "自定义通道名称", "在线状态", "PTZ", "启用状态", "操作"])
+        self.table.setHeaderLabels([
+            tr("chmgr.col_ch_no"),
+            tr("chmgr.col_name"),
+            tr("chmgr.col_online"),
+            "PTZ",
+            tr("chmgr.col_enabled"),
+            tr("chmgr.col_action"),
+        ])
         self.table.setRootIsDecorated(False)
         self.table.setAllColumnsShowFocus(True)
         self.table.setAlternatingRowColors(True)
@@ -159,12 +167,12 @@ class ChannelManagementDialog(QDialog):
 
         # Footer
         footer_box = QHBoxLayout()
-        tip_lbl = QLabel("提示: 停用的通道在监控预览展开通道时不显示；双击名称或点击重命名可修改通道名称", self)
+        tip_lbl = QLabel(tr("chmgr.footer_tip"), self)
         tip_lbl.setStyleSheet("color: #8b949e; font-size: 12px;")
         footer_box.addWidget(tip_lbl)
         footer_box.addStretch()
 
-        btn_close = QPushButton("完成并关闭", self)
+        btn_close = QPushButton(tr("chmgr.btn_done_close"), self)
         btn_close.setProperty("class", "primaryBtn")
         btn_close.setStyleSheet("background-color: #1f6feb; color: white; font-weight: bold; min-width: 100px;")
         btn_close.clicked.connect(self.accept)
@@ -182,7 +190,7 @@ class ChannelManagementDialog(QDialog):
         channels.sort(key=lambda c: c.channel_no)
 
         enabled_cnt = sum(1 for c in channels if getattr(c, "is_enabled", True))
-        self.lbl_summary.setText(f"共 {len(channels)} 个通道 (已启用 {enabled_cnt} 个)")
+        self.lbl_summary.setText(tr("chmgr.summary", total=len(channels), enabled=enabled_cnt))
 
         self.table.clear()
         for row, ch in enumerate(channels):
@@ -191,8 +199,8 @@ class ChannelManagementDialog(QDialog):
             item = QTreeWidgetItem([
                 f"CH {ch.channel_no}",
                 ch.name,
-                "在线" if is_online else "离线",
-                "云台" if is_ptz else "枪机",
+                tr("chmgr.status_online") if is_online else tr("chmgr.status_offline"),
+                tr("chmgr.type_ptz") if is_ptz else tr("chmgr.type_bullet"),
                 "",
                 ""
             ])
@@ -216,7 +224,7 @@ class ChannelManagementDialog(QDialog):
             chk = QCheckBox(chk_widget)
             is_en = getattr(ch, "is_enabled", True)
             chk.setChecked(is_en)
-            chk.setToolTip("开启或停用此通道显示")
+            chk.setToolTip(tr("chmgr.tip_toggle_ch"))
             chk.toggled.connect(lambda checked, c_no=ch.channel_no: self._on_toggle_enabled(c_no, checked))
             chk_layout.addWidget(chk)
             self.table.setItemWidget(item, 4, chk_widget)
@@ -230,7 +238,7 @@ class ChannelManagementDialog(QDialog):
             op_layout.setAlignment(Qt.AlignVCenter)
 
             from ui.icons import apply_icon
-            btn_rename = QPushButton(" 重命名", op_widget)
+            btn_rename = QPushButton(tr("chmgr.btn_rename"), op_widget)
             apply_icon(btn_rename, "edit", "#CBD5E1", 13)
             btn_rename.setFixedHeight(26)
             btn_rename.setMinimumWidth(78)
@@ -238,7 +246,7 @@ class ChannelManagementDialog(QDialog):
             btn_rename.clicked.connect(lambda _, c_no=ch.channel_no, old_n=ch.name: self._on_rename_channel(c_no, old_n))
             op_layout.addWidget(btn_rename)
 
-            btn_del = QPushButton(" 删除", op_widget)
+            btn_del = QPushButton(tr("chmgr.btn_delete"), op_widget)
             apply_icon(btn_del, "trash", "#F87171", 13)
             btn_del.setFixedHeight(26)
             btn_del.setMinimumWidth(70)
@@ -251,8 +259,8 @@ class ChannelManagementDialog(QDialog):
     def _on_rename_channel(self, channel_no: int, old_name: str):
         new_name, ok = QInputDialog.getText(
             self,
-            "重命名通道",
-            f"请输入通道 {channel_no} 的自定义显示名称:",
+            tr("devtree.rename_ch_title"),
+            tr("devtree.rename_ch_prompt", channel_no=channel_no),
             text=old_name
         )
         if ok and new_name.strip():
@@ -265,7 +273,7 @@ class ChannelManagementDialog(QDialog):
         dev = self.device_manager.get_device(self.device_id)
         if dev:
             enabled_cnt = sum(1 for c in dev.channels if getattr(c, "is_enabled", True))
-            self.lbl_summary.setText(f"共 {len(dev.channels)} 个通道 (已启用 {enabled_cnt} 个)")
+            self.lbl_summary.setText(tr("chmgr.summary", total=len(dev.channels), enabled=enabled_cnt))
 
     def _on_batch_toggle(self, enabled: bool):
         self.device_manager.batch_set_channels_enabled(self.device_id, enabled)
@@ -293,10 +301,11 @@ class ChannelManagementDialog(QDialog):
             self._load_channels()
 
     def _on_delete_channel(self, channel_no: int, channel_name: str):
-        reply = QMessageBox.question(
+        reply = msg_box_exec(
             self,
-            "删除通道确认",
-            f"确定要删除通道 [{channel_name}] (CH {channel_no}) 吗？",
+            "question",
+            tr("chmgr.delete_ch_title"),
+            tr("chmgr.delete_ch_msg", channel_name=channel_name, channel_no=channel_no),
             QMessageBox.Yes | QMessageBox.No
         )
         if reply == QMessageBox.Yes:

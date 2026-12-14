@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import (
     QPushButton, QMenu, QWidget, QSizePolicy, QFileDialog, QMessageBox
 )
 from PyQt5.QtGui import QMouseEvent, QColor, QPalette, QPainter, QFont, QImage, QDrag
+from core.i18n import tr
 
 _SLOT_MIME_TYPE = "application/x-weviewcam-slot"
 _CHANNEL_MIME_TYPE = "application/x-weviewcam-channel"
@@ -137,7 +138,7 @@ class VideoSurface(QWidget):
                 font.setPointSize(10)
                 font.setWeight(QFont.Medium)
                 painter.setFont(font)
-                painter.drawText(rect, Qt.AlignCenter, f"视口 {self.slot_id + 1}\n(空闲)")
+                painter.drawText(rect, Qt.AlignCenter, tr("video.slot_idle", num=self.slot_id + 1))
             painter.end()
         else:
             # 3. For hardware rendering (VLC / Hikvision C SDK direct X11 output), leave window unpainted
@@ -164,7 +165,7 @@ class VideoWidget(QFrame):
         self._is_selected = False
         self._is_recording = False
         self._channel_name = ""
-        self._status_text = "空闲"
+        self._status_text = tr("video.idle")
         self._drag_start_pos: Optional[QPoint] = None
 
         self.setObjectName("videoSlot")
@@ -196,7 +197,7 @@ class VideoWidget(QFrame):
         top_layout.addWidget(self.rec_dot)
 
         # Channel name (Ignored horizontal policy prevents long names from pushing 32-split grid columns)
-        self.title_label = QLabel(f"窗口 {self.slot_id + 1}", self.top_osd)
+        self.title_label = QLabel(tr("video.window_title", num=self.slot_id + 1), self.top_osd)
         self.title_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.title_label.setStyleSheet("color: #F8FAFC; font-weight: 600; font-size: 12px;")
         top_layout.addWidget(self.title_label, 1)
@@ -224,7 +225,7 @@ class VideoWidget(QFrame):
         bottom_layout = QHBoxLayout(self.bottom_osd)
         bottom_layout.setContentsMargins(6, 1, 6, 1)
 
-        self.status_label = QLabel("无信号", self.bottom_osd)
+        self.status_label = QLabel(tr("video.no_signal"), self.bottom_osd)
         self.status_label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         self.status_label.setStyleSheet("color: #94A3B8; font-size: 11px;")
         bottom_layout.addWidget(self.status_label, 1)
@@ -255,10 +256,12 @@ class VideoWidget(QFrame):
                 "QFrame#videoSlot { border: 2px solid #1E293B; background-color: #060911; border-radius: 4px; }"
             )
 
-    def set_stream_info(self, channel_name: str, status: str = "预览中"):
+    def set_stream_info(self, channel_name: str, status: str = ""):
+        if not status:
+            status = tr("video.previewing")
         self.is_playing = True
         self._channel_name = channel_name
-        self.title_label.setText(channel_name if channel_name else f"窗口 {self.slot_id + 1}")
+        self.title_label.setText(channel_name if channel_name else tr("video.window_title", num=self.slot_id + 1))
         self.status_label.setText(status)
         self.status_label.setStyleSheet("color: #22C55E; font-size: 11px;")
         self.fps_label.setText("")
@@ -285,12 +288,21 @@ class VideoWidget(QFrame):
         self._channel_name = ""
         self._is_recording = False
         self.rec_dot.setVisible(False)
-        self.title_label.setText(f"窗口 {self.slot_id + 1}")
-        self.status_label.setText("空闲")
+        self.title_label.setText(tr("video.window_title", num=self.slot_id + 1))
+        self.status_label.setText(tr("video.idle"))
         self.status_label.setStyleSheet("color: #94A3B8; font-size: 11px;")
         self.fps_label.setText("")
         # Force surface redraw to clean dark background
         self.surface.set_playing(False)
+
+    def retranslate_ui(self):
+        if not self.is_playing:
+            self.title_label.setText(tr("video.window_title", num=self.slot_id + 1))
+            self.status_label.setText(tr("video.idle"))
+            self.surface.update()
+        else:
+            if not self._channel_name:
+                self.title_label.setText(tr("video.window_title", num=self.slot_id + 1))
 
     def refresh_idle_surface(self):
         """Force clean repaint of idle surface on layout switch or window resize."""
@@ -374,19 +386,19 @@ class VideoWidget(QFrame):
         from ui.icons import svg_icon
         menu = QMenu(self)
 
-        act_snap = menu.addAction(svg_icon("camera", "#CBD5E1", 14), "单帧抓图")
+        act_snap = menu.addAction(svg_icon("camera", "#CBD5E1", 14), tr("video.ctx_snapshot"))
         act_rec = menu.addAction(
             svg_icon("square" if self._is_recording else "disc", "#F87171", 14),
-            "停止录像" if self._is_recording else "开始录像",
+            tr("video.ctx_stop_record") if self._is_recording else tr("video.ctx_start_record"),
         )
         menu.addSeparator()
-        act_close = menu.addAction(svg_icon("x", "#94A3B8", 14), "关闭视口")
+        act_close = menu.addAction(svg_icon("x", "#94A3B8", 14), tr("video.ctx_close"))
 
         action = menu.exec_(self.mapToGlobal(event.pos()))
         if action == act_snap:
             now_str = datetime.now().strftime("%Y%m%d_%H%M%S")
             default_name = f"snapshot_slot{self.slot_id + 1}_{now_str}.jpg"
-            save_path, _ = QFileDialog.getSaveFileName(self, "保存截图", default_name, "JPEG Images (*.jpg)")
+            save_path, _ = QFileDialog.getSaveFileName(self, tr("video.save_snapshot_title"), default_name, "JPEG Images (*.jpg)")
             if save_path:
                 self.capture_requested.emit(self.slot_id, save_path)
         elif action == act_rec:

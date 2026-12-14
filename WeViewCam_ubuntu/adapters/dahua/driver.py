@@ -319,7 +319,8 @@ class DahuaNativeDriver:
         channels = []
         for i in range(n_chans):
             ch_no = i + 1
-            chan_name = titles.get(i) or f"通道 {ch_no}"
+            from core.i18n import tr
+            chan_name = titles.get(i) or tr("chmgr.default_ch_name", num=ch_no)
             is_en = enabled_map.get(i, True)
             has_vi = video_in_map.get(i, None)
             cam_st = camera_states.get(i, None)
