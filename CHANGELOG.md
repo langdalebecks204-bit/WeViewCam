@@ -4,6 +4,15 @@
 
 ---
 
+## [Windows / Ubuntu v26.12.005] - 2026-12-14
+
+1. **桌面端中英文双语国际化（i18n）支持（Ubuntu & Windows）**：
+   - 新增 `core/i18n.py`、`locales/zh_CN.json`、`locales/en_US.json` 与 `tests/test_i18n.py`，支持 `auto`（跟随系统语言）/ `zh_CN`（简体中文）/ `en_US`（English）三种模式及运行期免重启即时切换（`retranslate_ui`）；
+   - 完成主窗口、设备树、实时预览、录像回放、系统监控、设备发现/激活/改 IP/恢复出厂、设备管理/通道管理弹窗、Excel 导入导出与各协议驱动日志提示的全量 `tr(...)` 词条覆盖；
+   - 更新 `WeViewCam.spec` 打包 `locales/` 目录并同步 Windows Open 版本号至 `26.12.005`。
+
+---
+
 ## [Windows / Ubuntu v26.12.004 & Android v26.12.005] - 2026-12-09
 
 1. **大华 / 乐橙（Dahua / Imou）局域网发现与配置修复（全端同步）**：

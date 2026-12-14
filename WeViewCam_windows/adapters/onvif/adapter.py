@@ -173,7 +173,8 @@ class OnvifAdapter(BaseDeviceAdapter):
                     break
 
         # Single camera channel matching standard NVR behavior
-        channel_name = self.device_info.name or "摄像机"
+        from core.i18n import tr
+        channel_name = self.device_info.name or tr("chmgr.default_camera")
         return [
             ChannelInfo(
                 channel_no=1,

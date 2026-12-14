@@ -10,6 +10,7 @@ import time
 import ctypes
 from datetime import datetime
 from typing import List, Optional, Tuple, Dict, Any
+from core.i18n import tr
 
 from adapters.hikvision.structures import (
     NET_DVR_DEVICEINFO_V30,
@@ -442,7 +443,7 @@ class HikvisionNativeDriver:
             is_online = work_state_map.get(ch_no, True)
             channels.append(ChannelInfo(
                 channel_no=ch_no,
-                name=f"模拟通道 {i + 1}",
+                name=tr("chmgr.analog_ch_name", num=i + 1),
                 is_online=is_online,
                 is_ptz=False,
                 is_enabled=True,
@@ -552,10 +553,10 @@ class HikvisionNativeDriver:
                     # 通道显示名称：从 1 开始顺号，避免从 33 开始让用户困惑
                     if by_chan_num == 0:
                         # 纯 NVR / CVR：规范编号为 "通道 1", "通道 2" ...
-                        chan_name = f"通道 {global_idx + 1}"
+                        chan_name = tr("chmgr.default_ch_name", num=global_idx + 1)
                     else:
                         # 混合型 DVR：接在模拟通道之后顺号
-                        chan_name = f"数字通道 {by_chan_num + global_idx + 1}"
+                        chan_name = tr("chmgr.digital_ch_name", num=by_chan_num + global_idx + 1)
 
                     channels.append(ChannelInfo(
                         channel_no=ch_no,
@@ -578,7 +579,11 @@ class HikvisionNativeDriver:
                 for idx in range(total_ip_chans):
                     ch_no = start_d_chan + idx
                     is_online = dig_online_map.get(idx, work_state_map.get(ch_no, True))
-                    chan_name = f"通道 {idx + 1}" if by_chan_num == 0 else f"数字通道 {by_chan_num + idx + 1}"
+                    chan_name = (
+                        tr("chmgr.default_ch_name", num=idx + 1)
+                        if by_chan_num == 0
+                        else tr("chmgr.digital_ch_name", num=by_chan_num + idx + 1)
+                    )
                     channels.append(ChannelInfo(
                         channel_no=ch_no,
                         name=chan_name,
@@ -611,7 +616,7 @@ class HikvisionNativeDriver:
         )
 
         if not channels:
-            channels.append(ChannelInfo(channel_no=1, name="通道 1", is_online=True, is_ptz=True))
+            channels.append(ChannelInfo(channel_no=1, name=tr("chmgr.default_ch_name", num=1), is_online=True, is_ptz=True))
 
         return channels
 

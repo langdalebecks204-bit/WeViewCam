@@ -19,6 +19,8 @@ from typing import Any, Callable, List, Optional, Tuple
 import urllib.request
 import uuid
 
+from core.i18n import tr
+
 logger = logging.getLogger("VMS.DeviceDiscovery")
 
 SADP_MULTICAST_IP = "239.255.255.250"
@@ -94,20 +96,23 @@ class _SADP_DEV_NET_PARAM(ctypes.Structure):
 
 
 def _sadp_err_desc(err: int) -> str:
-    return {
-        2001: "未初始化",
-        2002: "网络超时/设备未响应",
-        2003: "设备不存在（请先重新扫描）",
-        2004: "内存不足",
-        2005: "参数错误",
-        2006: "未开启服务",
-        2007: "密码格式不符合要求",
-        2008: "设备已激活",
-        2009: "管理员密码错误",
-        2010: "设备未激活",
-        2011: "操作被拒绝/超时",
-        2014: "该IP已被局域网其他设备占用",
-    }.get(err, f"错误码 {err}")
+    key_map = {
+        2001: "disccore.sadp_2001",
+        2002: "disccore.sadp_2002",
+        2003: "disccore.sadp_2003",
+        2004: "disccore.sadp_2004",
+        2005: "disccore.sadp_2005",
+        2006: "disccore.sadp_2006",
+        2007: "disccore.sadp_2007",
+        2008: "disccore.sadp_2008",
+        2009: "disccore.sadp_2009",
+        2010: "disccore.sadp_2010",
+        2011: "disccore.sadp_2011",
+        2014: "disccore.sadp_2014",
+    }
+    if err in key_map:
+        return tr(key_map[err])
+    return tr("disccore.sadp_err_code", err=err)
 
 
 def _load_hik_sadp_dll(log_cb: Optional[Callable[[str], None]] = None):
@@ -128,11 +133,11 @@ def _load_hik_sadp_dll(log_cb: Optional[Callable[[str], None]] = None):
                 dll = ctypes.WinDLL(p)
                 _HIK_SADP_DLL = dll
                 if log_cb:
-                    log_cb(f"[HikSADP] 已加载官方 Sadp.dll ({p})")
+                    log_cb(tr("disccore.sadp_loaded", path=p))
                 return dll
             except Exception as exc:
                 if log_cb:
-                    log_cb(f"[HikSADP] 加载 Sadp.dll 失败: {exc}")
+                    log_cb(tr("disccore.sadp_load_fail", err=exc))
     return None
 
 
@@ -310,10 +315,10 @@ def _send_multicast_per_nic(
                 pass
             sockets.append(sock)
             if log_cb:
-                log_cb(f"[UDP] 已从网卡 {local_ip}:{port} 发送组播/广播探测 -> {group_ip}:{port}")
+                log_cb(tr("disccore.udp_sent", local_ip=local_ip, port=port, group_ip=group_ip))
         except Exception as exc:
             if log_cb:
-                log_cb(f"[UDP] 网卡 {local_ip}:{port} 绑定/发送失败: {exc}")
+                log_cb(tr("disccore.udp_bind_fail", local_ip=local_ip, port=port, err=exc))
 
     deadline = time.monotonic() + max(0.5, timeout)
     try:
@@ -427,8 +432,14 @@ def discover_dahua(
             activated = init_bits != 1
             if log_cb:
                 log_cb(
-                    f"[Dahua] 发现 {ip} ({mac}) byInitStatus=0x{int(info.byInitStatus):02x} "
-                    f"init_bits={init_bits} activated={activated}"
+                    tr(
+                        "disccore.dahua_found",
+                        ip=ip,
+                        mac=mac,
+                        init_status=f"0x{int(info.byInitStatus):02x}",
+                        init_bits=init_bits,
+                        activated=activated,
+                    )
                 )
             found.append(
                 DiscoveredDevice(
@@ -462,10 +473,10 @@ def discover_dahua(
             time.sleep(max(1.0, timeout))
             _DAHUA_NETSDK.StopSearchDevices(handle)
         if log_cb:
-            log_cb(f"[Dahua] 搜索完成，命中 {len(found)} 条")
+            log_cb(tr("disccore.dahua_search_done", count=len(found)))
     except Exception as exc:
         if log_cb:
-            log_cb(f"[Dahua] 搜索异常: {exc}")
+            log_cb(tr("disccore.dahua_search_err", err=exc))
     return found
 
 
@@ -562,7 +573,7 @@ def _isapi_modify_ip(
     log_cb: Optional[Callable[[str], None]] = None,
 ) -> Tuple[bool, str]:
     if not device.ip or not admin_password:
-        return False, "ISAPI 缺少 IP 或管理员密码"
+        return False, tr("disccore.isapi_missing_cred")
     url = f"http://{device.ip}:{device.http_port or 80}/ISAPI/System/Network/interfaces/1/ipAddress"
     body = _build_isapi_ipv4_xml(new_ip, netmask, gateway).encode("utf-8")
     try:
@@ -579,11 +590,11 @@ def _isapi_modify_ip(
                 device.ip = new_ip
                 device.netmask = netmask
                 device.gateway = gateway
-                return True, f"ISAPI 改 IP 成功: {new_ip}"
+                return True, tr("disccore.isapi_ip_ok", ip=new_ip)
     except Exception as exc:
         if log_cb:
-            log_cb(f"[ISAPI PUT {url}] 失败: {exc}")
-    return False, "ISAPI 改 IP 失败"
+            log_cb(f"[ISAPI PUT {url}] {tr('common.failed')}: {exc}")
+    return False, tr("disccore.isapi_ip_fail")
 
 
 def activate_device(
@@ -594,7 +605,7 @@ def activate_device(
 ) -> Tuple[bool, str]:
     """Activate an unactivated Hikvision or Dahua camera."""
     if not admin_password or len(admin_password) < 8:
-        return False, "激活密码至少需要 8 位字符（建议大小写字母+数字）"
+        return False, tr("disccore.act_pwd_too_short")
 
     if device.protocol == "dahua" and (device.raw_handle is not None or device.mac) and _ensure_dahua_sdk(log_cb):
         try:
@@ -615,16 +626,16 @@ def activate_device(
             ok = bool(_DAHUA_NETSDK.InitDevAccount(in_p, out_p, 5000, None))
             if ok:
                 device.activated = True
-                return True, f"大华/乐橙设备 {device.ip} 激活成功"
+                return True, tr("disccore.dahua_act_ok", ip=device.ip)
             err = _DAHUA_NETSDK.GetLastError()
             if log_cb:
-                log_cb(f"[Dahua] InitDevAccount 失败 err={err}")
-            return False, f"大华/乐橙激活失败 (err={err})"
+                log_cb(f"[Dahua] InitDevAccount {tr('common.failed')} err={err}")
+            return False, tr("disccore.dahua_act_fail", err=err)
         except Exception as exc:
-            return False, f"大华/乐橙激活异常: {exc}"
+            return False, tr("disccore.dahua_act_err", err=exc)
 
     if device.protocol != "hikvision":
-        return False, f"协议 {device.protocol} 暂不支持免登录激活"
+        return False, tr("disccore.act_proto_unsupported", proto=device.protocol)
 
     sadp = _load_hik_sadp_dll(log_cb)
     if sadp is not None and device.serial_no:
@@ -644,7 +655,7 @@ def activate_device(
             sadp.SADP_Stop()
             if ok:
                 device.activated = True
-                return True, f"海康设备 {device.ip} (Sadp.dll) 激活成功"
+                return True, tr("disccore.hik_sadp_enc_act_ok", ip=device.ip, mode="Sadp.dll")
             if log_cb:
                 log_cb(f"[HikSADP] SADP_ActivateDevice 失败 err={err}")
         except Exception as exc:
@@ -665,11 +676,17 @@ def activate_device(
     resp = _send_sadp_command(xml, timeout=3.5, nic_ips=nic_ips, log_cb=log_cb)
     if resp and ("<Result>success</Result>" in resp or "<Activated>true</Activated>" in resp):
         device.activated = True
-        return True, f"设备 {device.ip} ({device.mac}) 激活成功"
+        return True, tr("disccore.act_ok_mac", ip=device.ip, mac=device.mac)
     err_desc = _extract_xml_tag(resp or "", "ErrorDescription") or _extract_xml_tag(resp or "", "Result")
     if device.encrypted_sadp:
-        return False, f"该海康设备要求加密 SADP 激活（Encrypt=true，响应: {err_desc or '无响应'}），需官方 Sadp.dll 或设备 Web/ISAPI 激活"
-    return False, f"设备 {device.ip} 未返回激活成功确认（{err_desc or '请检查密码强度及二层可达性'}）"
+        return False, tr(
+            "disccore.act_need_enc",
+            ip=device.ip,
+            err_desc=err_desc or tr("disccore.no_response"),
+            msg_hc="Sadp.dll",
+            msg_isapi="Web/ISAPI",
+        )
+    return False, tr("disccore.act_no_confirm", ip=device.ip, reason=err_desc or tr("disccore.act_check_pwd_l2"))
 
 
 def modify_device_ip(
@@ -684,7 +701,7 @@ def modify_device_ip(
     """Modify device IPv4 settings via Sadp.dll / SADP XML / ISAPI / Dahua NetSDK."""
     new_ip = (new_ip or "").strip()
     if not new_ip:
-        return False, "新 IP 地址不能为空"
+        return False, tr("disccore.new_ip_empty")
     mask = (netmask or "255.255.255.0").strip()
     gw = (gateway or "").strip()
 
@@ -735,16 +752,16 @@ def modify_device_ip(
                 device.netmask = mask
                 device.gateway = gw
                 device.dhcp = False
-                return True, f"大华/乐橙设备改 IP 成功: {new_ip}"
+                return True, tr("disccore.dahua_ip_ok", ip=new_ip)
             err = _DAHUA_NETSDK.GetLastError()
             if log_cb:
-                log_cb(f"[Dahua] ModifyDeviceEx 失败 err={err}")
-            return False, f"大华/乐橙改 IP 失败 (err={err})"
+                log_cb(f"[Dahua] ModifyDeviceEx {tr('common.failed')} err={err}")
+            return False, tr("disccore.dahua_ip_fail", err=err)
         except Exception as exc:
-            return False, f"大华/乐橙改 IP 异常: {exc}"
+            return False, tr("disccore.dahua_ip_err", err=exc)
 
     if device.protocol != "hikvision":
-        return False, f"协议 {device.protocol} 暂不支持跨网段组播改 IP"
+        return False, tr("disccore.ip_proto_unsupported", proto=device.protocol)
 
     sadp = _load_hik_sadp_dll(log_cb)
     if sadp is not None and device.mac:
@@ -782,12 +799,12 @@ def modify_device_ip(
                 device.ip = new_ip
                 device.netmask = mask
                 device.gateway = gw
-                return True, f"海康 Sadp.dll 改 IP 成功: {new_ip}"
+                return True, tr("disccore.sadp_ip_ok", ip=new_ip)
             err_text = _sadp_err_desc(err)
             if log_cb:
-                log_cb(f"[HikSADP] SADP_ModifyDeviceNetParam 失败 err={err} ({err_text})")
+                log_cb(f"[HikSADP] SADP_ModifyDeviceNetParam {tr('common.failed')} err={err} ({err_text})")
             if err in (2007, 2009, 2010, 2014):
-                return False, f"海康 Sadp.dll 改 IP 失败: {err_text} (err={err})"
+                return False, f"Sadp.dll: {err_text} (err={err})"
         except Exception as exc:
             if log_cb:
                 log_cb(f"[HikSADP] SADP_ModifyDeviceNetParam 异常: {exc}")
@@ -816,14 +833,14 @@ def modify_device_ip(
             device.ip = new_ip
             device.netmask = mask
             device.gateway = gw
-            return True, f"已修改 IP 为 {new_ip}"
+            return True, tr("disccore.ip_modified", ip=new_ip)
 
     ok_isapi, msg_isapi = _isapi_modify_ip(device, new_ip, mask, gw, admin_password, log_cb=log_cb)
     if ok_isapi:
         return True, msg_isapi
 
     err_desc = _extract_xml_tag(resp or "", "ErrorDescription") or _extract_xml_tag(resp or "", "Result")
-    return False, f"修改 {device.ip} IP 失败（SADP: {err_desc or '无响应/加密限制'}；{msg_isapi}）"
+    return False, tr("disccore.ip_mod_fail", ip=device.ip, err_desc=err_desc or tr("disccore.no_resp_or_enc"), msg_isapi=msg_isapi)
 
 
 class _NET_CTRL_RESTORE_DEFAULT(ctypes.Structure):
@@ -935,8 +952,7 @@ def _dahua_factory_reset(
                                         pass
                         return (
                             True,
-                            f"已通过大华 NetSDK 下发恢复出厂指令 ({device.ip})，设备重启后将恢复默认 IP (192.168.1.108)。"
-                            "注：大华/乐橙部分固件远程恢复默认会保留原密码与激活状态，如需清除密码请使用机身复位键。",
+                            tr("disccore.dahua_reset_ok", ip=device.ip),
                         )
                 finally:
                     if login_id:
@@ -968,13 +984,13 @@ def _dahua_factory_reset(
                 if log_cb:
                     log_cb(f"[Dahua CGI {url}] {resp.status} {txt[:120]}")
                 if resp.status == 200 and "OK" in txt.upper():
-                    return True, f"已向 {device.ip} 下发大华/乐橙恢复出厂指令，请等待 1~2 分钟设备重启后重新扫描"
+                    return True, tr("disccore.dahua_cgi_reset_ok", ip=device.ip)
         except Exception as exc:
             last_err = str(exc)
             if log_cb:
-                log_cb(f"[Dahua CGI {url}] 失败: {exc}")
+                log_cb(f"[Dahua CGI {url}] {tr('common.failed')}: {exc}")
 
-    return False, f"大华/乐橙恢复出厂失败（请确保设备已改到同网段且密码正确）: {last_err or 'SDK 未返回成功'}"
+    return False, tr("disccore.dahua_reset_fail", reason=last_err or tr("disccore.sdk_no_success"))
 
 
 def factory_reset_device(
@@ -984,11 +1000,11 @@ def factory_reset_device(
 ) -> Tuple[bool, str]:
     """Full factory reset via Hikvision HCNetSDK/ISAPI or Dahua/Imou NetSDK/CGI."""
     if not device.ip or not admin_password:
-        return False, "需要设备 IP（同网段可达）和当前管理员密码"
+        return False, tr("disccore.reset_need_ip_pwd")
     if device.protocol == "dahua":
         return _dahua_factory_reset(device, admin_password, log_cb=log_cb)
     if device.protocol != "hikvision":
-        return False, f"协议 {device.protocol} 暂不支持恢复出厂设置"
+        return False, tr("disccore.reset_proto_unsupported", proto=device.protocol)
 
     sdk_dir = os.path.join(_app_base_dir(), "sdk", "hikvision", "win64")
     dll_path = os.path.join(sdk_dir, "HCNetSDK.dll")
@@ -1038,7 +1054,7 @@ def factory_reset_device(
                 hc.NET_DVR_Logout(ctypes.c_int32(uid))
                 hc.NET_DVR_Cleanup()
                 if ok:
-                    return True, f"已通过 HCNetSDK 下发完全恢复出厂指令 ({device.ip})，请等待设备重启后重新扫描"
+                    return True, tr("disccore.hik_reset_ok", ip=device.ip)
             else:
                 err = hc.NET_DVR_GetLastError()
                 hc.NET_DVR_Cleanup()
@@ -1064,9 +1080,9 @@ def factory_reset_device(
                 if log_cb:
                     log_cb(f"[ISAPI PUT {url}] {resp.status} {txt[:160]}")
                 if resp.status in (200, 201):
-                    return True, f"已向 {device.ip} 下发完全恢复出厂指令，请等待 1~2 分钟设备重启后重新扫描"
+                    return True, tr("disccore.isapi_reset_ok", ip=device.ip)
         except Exception as exc:
             last_err = str(exc)
             if log_cb:
-                log_cb(f"[ISAPI PUT {url}] 失败: {exc}")
-    return False, f"恢复出厂失败（请确保设备已改到同网段且密码正确）: {last_err}"
+                log_cb(f"[ISAPI PUT {url}] {tr('common.failed')}: {exc}")
+    return False, tr("disccore.hik_reset_fail", reason=last_err)

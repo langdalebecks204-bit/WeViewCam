@@ -31,6 +31,7 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from core.i18n import tr, msg_box_exec
 
 from core.base_adapter import DeviceInfo, ProtocolType
 from core.device_discovery import (
@@ -66,7 +67,7 @@ class DeviceDiscoveryDialog(QDialog):
         self.device_manager = device_manager
         self._devices: List[DiscoveredDevice] = []
         self._scan_worker = None
-        self.setWindowTitle("局域网设备发现、激活、改 IP 与 NVR 挂载 (测试中)")
+        self.setWindowTitle(tr("disc.title"))
         self.resize(1320, 740)
         self._init_ui()
         self._refresh_nics()
@@ -76,46 +77,46 @@ class DeviceDiscoveryDialog(QDialog):
 
         # Top toolbar
         top = QHBoxLayout()
-        top.addWidget(QLabel("绑定网卡:"))
+        top.addWidget(QLabel(tr("disc.bind_nic")))
         self.combo_nic = QComboBox()
         self.combo_nic.setMinimumWidth(190)
         top.addWidget(self.combo_nic)
 
         from ui.icons import apply_icon
-        btn_nic_refresh = QPushButton(" 刷新网卡")
+        btn_nic_refresh = QPushButton(tr("disc.btn_refresh_nic"))
         apply_icon(btn_nic_refresh, "refresh", "#CBD5E1", 14)
         btn_nic_refresh.clicked.connect(self._refresh_nics)
         top.addWidget(btn_nic_refresh)
 
-        self.btn_scan = QPushButton(" 一键扫描 (SADP / 大华 / ONVIF)")
+        self.btn_scan = QPushButton(tr("disc.btn_scan"))
         apply_icon(self.btn_scan, "search", "#FFFFFF", 14)
         self.btn_scan.setProperty("class", "primaryBtn")
         self.btn_scan.clicked.connect(self._start_scan)
         top.addWidget(self.btn_scan)
 
-        self.chk_unactivated_only = QCheckBox("仅看未激活")
+        self.chk_unactivated_only = QCheckBox(tr("disc.chk_unactivated"))
         self.chk_unactivated_only.stateChanged.connect(self._refresh_table)
         top.addWidget(self.chk_unactivated_only)
 
-        btn_sel_all = QPushButton("全选")
+        btn_sel_all = QPushButton(tr("devtree.select_all"))
         btn_sel_all.clicked.connect(lambda: self._set_all_checked(True))
         top.addWidget(btn_sel_all)
 
-        btn_sel_none = QPushButton("清空")
+        btn_sel_none = QPushButton(tr("devtree.select_none"))
         btn_sel_none.clicked.connect(lambda: self._set_all_checked(False))
         top.addWidget(btn_sel_none)
 
-        btn_export = QPushButton(" 导出")
+        btn_export = QPushButton(tr("disc.btn_export"))
         apply_icon(btn_export, "save", "#CBD5E1", 14)
         btn_export.clicked.connect(self._export_devices)
         top.addWidget(btn_export)
         layout.addLayout(top)
 
-        self.lbl_status = QLabel("提示：有线直连相机时建议在【绑定网卡】选择对应网口，可避免虚拟网卡/Wi-Fi 抢占组播。")
+        self.lbl_status = QLabel(tr("disc.status_tip"))
         self.lbl_status.setStyleSheet("color: #94A3B8; font-size: 12px;")
         layout.addWidget(self.lbl_status)
 
-        note = QLabel("备注：本功能（局域网扫描、激活、改 IP、恢复出厂与挂载 NVR）目前仍在测试中，不保证所有品牌/型号或复杂网络环境均可用，如遇问题请反馈作者。")
+        note = QLabel(tr("disc.beta_note"))
         note.setStyleSheet("color: #F59E0B; font-size: 12px; font-weight: 600;")
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -129,9 +130,17 @@ class DeviceDiscoveryDialog(QDialog):
         left_layout.setContentsMargins(0, 0, 4, 0)
         self.table = QTreeWidget(self)
         self.table.setColumnCount(9)
-        self.table.setHeaderLabels(
-            ["选择", "来源/协议", "IP:端口", "子网掩码", "网关", "型号", "MAC", "状态", "操作"]
-        )
+        self.table.setHeaderLabels([
+            tr("disc.col_select"),
+            tr("disc.col_source"),
+            tr("disc.col_ip_port"),
+            tr("disc.col_netmask"),
+            tr("disc.col_gateway"),
+            tr("disc.col_model"),
+            "MAC",
+            tr("disc.col_status"),
+            tr("disc.col_action"),
+        ])
         self.table.setRootIsDecorated(False)
         self.table.setItemsExpandable(False)
         self.table.setAllColumnsShowFocus(True)
@@ -153,8 +162,8 @@ class DeviceDiscoveryDialog(QDialog):
         self.table.setColumnWidth(3, 96)
         self.table.setColumnWidth(4, 96)
         self.table.setColumnWidth(6, 118)
-        self.table.setColumnWidth(7, 56)
-        self.table.setColumnWidth(8, 166)
+        self.table.setColumnWidth(7, 72)
+        self.table.setColumnWidth(8, 192)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.itemDoubleClicked.connect(self._on_item_double_clicked)
@@ -168,101 +177,101 @@ class DeviceDiscoveryDialog(QDialog):
         right_layout.setContentsMargins(4, 0, 0, 0)
 
         # 1. Batch Activate & Modify IP
-        act_group = QGroupBox("批量激活与改 IP")
+        act_group = QGroupBox(tr("disc.group_activate"))
         act_layout = QVBoxLayout(act_group)
         act_form = QFormLayout()
 
         self.edt_pwd = QLineEdit()
         self.edt_pwd.setEchoMode(QLineEdit.Password)
-        self.edt_pwd.setPlaceholderText("激活密码（8-16位字母+数字）或已激活设备密码")
-        act_form.addRow("管理员密码:", self.edt_pwd)
+        self.edt_pwd.setPlaceholderText(tr("disc.pwd_placeholder"))
+        act_form.addRow(tr("disc.label_admin_pwd"), self.edt_pwd)
 
         self.edt_start_ip = QLineEdit("192.168.1.101")
-        act_form.addRow("起始 IP:", self.edt_start_ip)
+        act_form.addRow(tr("disc.label_start_ip"), self.edt_start_ip)
 
         self.edt_mask = QLineEdit("255.255.255.0")
-        act_form.addRow("子网掩码:", self.edt_mask)
+        act_form.addRow(tr("disc.label_netmask"), self.edt_mask)
 
         self.edt_gw = QLineEdit("192.168.1.1")
-        act_form.addRow("默认网关:", self.edt_gw)
+        act_form.addRow(tr("disc.label_gateway"), self.edt_gw)
         act_layout.addLayout(act_form)
 
         btn_row = QHBoxLayout()
-        self.btn_activate = QPushButton(" 激活选中设备")
+        self.btn_activate = QPushButton(tr("disc.btn_activate_sel"))
         apply_icon(self.btn_activate, "zap", "#F59E0B", 14)
         self.btn_activate.clicked.connect(self._batch_activate)
         btn_row.addWidget(self.btn_activate)
 
-        self.btn_modify_ip = QPushButton(" 批量改 IP (自动顺延)")
+        self.btn_modify_ip = QPushButton(tr("disc.btn_batch_ip"))
         apply_icon(self.btn_modify_ip, "globe", "#60A5FA", 14)
-        self.btn_modify_ip.setToolTip("按表格勾选顺序，从起始 IP 自动递增（如 .101、.102、.103...）逐台修改")
+        self.btn_modify_ip.setToolTip(tr("disc.tip_batch_ip"))
         self.btn_modify_ip.clicked.connect(self._batch_modify_ip)
         btn_row.addWidget(self.btn_modify_ip)
         act_layout.addLayout(btn_row)
 
-        batch_hint = QLabel("用法：勾选左侧设备 → 填管理员密码 → 填起始 IP → 点「批量改 IP」按勾选顺序顺延；单台请点表格「改IP」或双击行。")
+        batch_hint = QLabel(tr("disc.batch_hint"))
         batch_hint.setStyleSheet("color: #8b949e; font-size: 11px;")
         batch_hint.setWordWrap(True)
         act_layout.addWidget(batch_hint)
         right_layout.addWidget(act_group)
 
         # 2. Mount to NVR & Add to Client
-        nvr_group = QGroupBox("一键挂载到 NVR / 添加到客户端")
+        nvr_group = QGroupBox(tr("disc.group_nvr"))
         nvr_layout = QVBoxLayout(nvr_group)
         nvr_form = QFormLayout()
 
         self.combo_nvr = QComboBox()
         self.combo_nvr.currentIndexChanged.connect(self._on_nvr_combo_changed)
-        nvr_form.addRow("目标 NVR:", self.combo_nvr)
+        nvr_form.addRow(tr("disc.label_target_nvr"), self.combo_nvr)
 
         self.combo_nvr_proto = QComboBox()
-        self.combo_nvr_proto.addItem("海康威视 NVR", "hikvision")
-        self.combo_nvr_proto.addItem("大华股份 NVR", "dahua")
+        self.combo_nvr_proto.addItem(tr("disc.nvr_hik"), "hikvision")
+        self.combo_nvr_proto.addItem(tr("disc.nvr_dahua"), "dahua")
         self.combo_nvr_proto.currentIndexChanged.connect(
             lambda: self.edt_nvr_port.setText("37777" if self.combo_nvr_proto.currentData() == "dahua" else "8000")
         )
-        nvr_form.addRow("NVR 厂商:", self.combo_nvr_proto)
+        nvr_form.addRow(tr("disc.label_nvr_vendor"), self.combo_nvr_proto)
 
         ip_port_row = QHBoxLayout()
         self.edt_nvr_ip = QLineEdit()
-        self.edt_nvr_ip.setPlaceholderText("如 192.168.1.2")
+        self.edt_nvr_ip.setPlaceholderText(tr("disc.nvr_ip_placeholder"))
         ip_port_row.addWidget(self.edt_nvr_ip, 3)
-        ip_port_row.addWidget(QLabel("端口:"))
+        ip_port_row.addWidget(QLabel(tr("disc.label_port")))
         self.edt_nvr_port = QLineEdit("8000")
         self.edt_nvr_port.setMaximumWidth(65)
         ip_port_row.addWidget(self.edt_nvr_port, 1)
-        nvr_form.addRow("NVR 地址:", ip_port_row)
+        nvr_form.addRow(tr("disc.label_nvr_addr"), ip_port_row)
 
         auth_row = QHBoxLayout()
         self.edt_nvr_user = QLineEdit("admin")
         auth_row.addWidget(self.edt_nvr_user, 1)
-        auth_row.addWidget(QLabel("密码:"))
+        auth_row.addWidget(QLabel(tr("disc.label_pwd")))
         self.edt_nvr_pwd = QLineEdit()
         self.edt_nvr_pwd.setEchoMode(QLineEdit.Password)
         auth_row.addWidget(self.edt_nvr_pwd, 2)
-        nvr_form.addRow("NVR 账号:", auth_row)
+        nvr_form.addRow(tr("disc.label_nvr_user"), auth_row)
         nvr_layout.addLayout(nvr_form)
 
         nvr_btn_row = QHBoxLayout()
-        self.btn_mount_nvr = QPushButton(" 一键挂载到 NVR")
+        self.btn_mount_nvr = QPushButton(tr("disc.btn_mount_nvr"))
         apply_icon(self.btn_mount_nvr, "monitor", "#22C55E", 14)
         self.btn_mount_nvr.clicked.connect(self._mount_to_nvr)
         nvr_btn_row.addWidget(self.btn_mount_nvr)
 
-        self.btn_add_client = QPushButton(" 添加到客户端")
+        self.btn_add_client = QPushButton(tr("disc.btn_add_client"))
         apply_icon(self.btn_add_client, "plus", "#60A5FA", 14)
         self.btn_add_client.clicked.connect(self._add_to_client)
         nvr_btn_row.addWidget(self.btn_add_client)
         nvr_layout.addLayout(nvr_btn_row)
 
-        nvr_hint = QLabel("用法：勾选已改到同网段的摄像头，选择目标 NVR（自动带出地址与密码，可微调）或手动填写 NVR 信息，点击「一键挂载到 NVR」后会弹窗确认摄像头账号密码。")
+        nvr_hint = QLabel(tr("disc.nvr_hint"))
         nvr_hint.setStyleSheet("color: #8b949e; font-size: 11px;")
         nvr_hint.setWordWrap(True)
         nvr_layout.addWidget(nvr_hint)
         right_layout.addWidget(nvr_group)
 
         # 3. Diagnostic Log
-        log_group = QGroupBox("实时调试日志（协议报文 / SDK 返回码）")
+        log_group = QGroupBox(tr("disc.group_log"))
         log_layout = QVBoxLayout(log_group)
         self.txt_log = QTextEdit()
         self.txt_log.setReadOnly(True)
@@ -283,7 +292,7 @@ class DeviceDiscoveryDialog(QDialog):
     def _refresh_nics(self):
         self.combo_nic.clear()
         nics = list_local_ipv4_nics()
-        self.combo_nic.addItem(f"全部网卡 ({len(nics)} 个)", None)
+        self.combo_nic.addItem(tr("disc.all_nics", count=len(nics)), None)
         for ip in nics:
             self.combo_nic.addItem(ip, [ip])
 
@@ -292,7 +301,7 @@ class DeviceDiscoveryDialog(QDialog):
 
     def _populate_nvrs(self):
         self.combo_nvr.clear()
-        self.combo_nvr.addItem("手动填写 NVR 地址 / 账号", None)
+        self.combo_nvr.addItem(tr("disc.manual_nvr"), None)
         for dev in self.device_manager.list_devices():
             self.combo_nvr.addItem(f"{dev.name} ({dev.ip})", dev.device_id)
 
@@ -313,7 +322,7 @@ class DeviceDiscoveryDialog(QDialog):
     def _start_scan(self):
         self.btn_scan.setEnabled(False)
         self.txt_log.clear()
-        self.lbl_status.setText("正在扫描局域网设备...")
+        self.lbl_status.setText(tr("disc.scanning"))
         self._scan_worker = _ScanWorker(self._selected_nics(), self)
         self._scan_worker.log_signal.connect(self._log)
         self._scan_worker.finished_devices.connect(self._on_scan_finished)
@@ -323,7 +332,7 @@ class DeviceDiscoveryDialog(QDialog):
         self.btn_scan.setEnabled(True)
         self._devices = devices
         self._refresh_table()
-        self.lbl_status.setText(f"扫描完成：共发现 {len(devices)} 台设备")
+        self.lbl_status.setText(tr("disc.scan_done", count=len(devices)))
 
     def _visible_devices(self) -> List[DiscoveredDevice]:
         if self.chk_unactivated_only.isChecked():
@@ -357,7 +366,7 @@ class DeviceDiscoveryDialog(QDialog):
             row_item.setText(4, dev.gateway or "")
             row_item.setText(5, dev.model or "")
             row_item.setText(6, dev.mac or "")
-            row_item.setText(7, "已激活" if dev.activated else "未激活")
+            row_item.setText(7, tr("disc.activated") if dev.activated else tr("disc.unactivated"))
             row_item.setForeground(7, Qt.green if dev.activated else Qt.yellow)
             row_item.setSizeHint(0, QSize(0, 34))
 
@@ -367,20 +376,20 @@ class DeviceDiscoveryDialog(QDialog):
             op_layout.setSpacing(4)
             op_layout.setAlignment(Qt.AlignVCenter)
             btn_style = "padding: 1px 6px; font-size: 12px;"
-            btn_act = QPushButton("激活")
+            btn_act = QPushButton(tr("disc.row_activate"))
             btn_act.setFixedHeight(24)
-            btn_act.setMinimumWidth(38)
+            btn_act.setMinimumWidth(52)
             btn_act.setStyleSheet(btn_style)
             btn_act.setEnabled(not dev.activated)
             btn_act.clicked.connect(lambda _=False, c=dev: self._activate_single(c))
-            btn_ip = QPushButton("改IP")
+            btn_ip = QPushButton(tr("disc.row_modify_ip"))
             btn_ip.setFixedHeight(24)
-            btn_ip.setMinimumWidth(38)
+            btn_ip.setMinimumWidth(52)
             btn_ip.setStyleSheet(btn_style)
             btn_ip.clicked.connect(lambda _=False, c=dev: self._modify_single_ip(c))
-            btn_rst = QPushButton("恢复出厂")
+            btn_rst = QPushButton(tr("disc.row_reset"))
             btn_rst.setFixedHeight(24)
-            btn_rst.setMinimumWidth(60)
+            btn_rst.setMinimumWidth(58)
             btn_rst.setStyleSheet(btn_style)
             btn_rst.clicked.connect(lambda _=False, c=dev: self._factory_reset_single(c))
             op_layout.addWidget(btn_act)
@@ -403,28 +412,30 @@ class DeviceDiscoveryDialog(QDialog):
     def _activate_single(self, dev: DiscoveredDevice):
         pwd = self.edt_pwd.text()
         if not pwd:
-            QMessageBox.information(self, "提示", "请先在右侧「管理员密码」输入要设置的激活密码（8-16位字母+数字）")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("disc.warn_enter_act_pwd"))
             self.edt_pwd.setFocus()
             return
         ok, msg = activate_device(dev, pwd, nic_ips=self._selected_nics(), log_cb=self._log)
         self._log(("✅ " if ok else "❌ ") + msg)
         self._refresh_table()
-        QMessageBox.information(self, "单台激活结果", msg)
+        msg_box_exec(self, QMessageBox.Information, tr("disc.res_single_act"), msg)
 
     def _modify_single_ip(self, dev: DiscoveredDevice):
         dlg = QDialog(self)
-        dlg.setWindowTitle(f"修改设备 IP - {dev.model or dev.ip} ({dev.mac})")
+        dlg.setWindowTitle(tr("disc.dlg_mod_ip_title", target=dev.model or dev.ip, mac=dev.mac))
         form = QFormLayout(dlg)
         edt_ip = QLineEdit(dev.ip)
         edt_mask = QLineEdit(dev.netmask or "255.255.255.0")
         edt_gw = QLineEdit(dev.gateway or self.edt_gw.text())
         edt_pwd = QLineEdit(self.edt_pwd.text())
         edt_pwd.setEchoMode(QLineEdit.Password)
-        form.addRow("新 IP 地址:", edt_ip)
-        form.addRow("子网掩码:", edt_mask)
-        form.addRow("默认网关:", edt_gw)
-        form.addRow("管理员密码:", edt_pwd)
+        form.addRow(tr("disc.label_new_ip"), edt_ip)
+        form.addRow(tr("disc.label_netmask"), edt_mask)
+        form.addRow(tr("disc.label_gateway"), edt_gw)
+        form.addRow(tr("disc.label_admin_pwd"), edt_pwd)
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.button(QDialogButtonBox.Ok).setText(tr("common.ok"))
+        btns.button(QDialogButtonBox.Cancel).setText(tr("common.cancel"))
         btns.accepted.connect(dlg.accept)
         btns.rejected.connect(dlg.reject)
         form.addRow(btns)
@@ -441,25 +452,26 @@ class DeviceDiscoveryDialog(QDialog):
         )
         self._log(("✅ " if ok else "❌ ") + msg)
         self._refresh_table()
-        QMessageBox.information(self, "改 IP 结果", msg)
+        msg_box_exec(self, QMessageBox.Information, tr("disc.res_mod_ip"), msg)
 
     def _factory_reset_single(self, dev: DiscoveredDevice):
         pwd = self.edt_pwd.text()
         if not pwd:
-            QMessageBox.information(self, "提示", "请先在右侧「管理员密码」输入设备当前密码")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("disc.warn_enter_cur_pwd"))
             self.edt_pwd.setFocus()
             return
-        reply = QMessageBox.question(
+        reply = msg_box_exec(
             self,
-            "确认恢复出厂",
-            f"确定要将 {dev.ip} ({dev.mac}) 恢复出厂设置吗？\n恢复后设备将重启并重置为未激活状态（海康默认 IP 192.168.1.64 / 大华乐橙默认 IP 192.168.1.108）。",
+            QMessageBox.Question,
+            tr("disc.confirm_reset_title"),
+            tr("disc.confirm_reset_msg", ip=dev.ip, mac=dev.mac),
             QMessageBox.Yes | QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
             return
         ok, msg = factory_reset_device(dev, pwd, log_cb=self._log)
         self._log(("✅ " if ok else "❌ ") + msg)
-        QMessageBox.information(self, "恢复出厂结果", msg)
+        msg_box_exec(self, QMessageBox.Information, tr("disc.res_reset"), msg)
 
     def _selected_devices(self) -> List[DiscoveredDevice]:
         sel: List[DiscoveredDevice] = []
@@ -474,7 +486,7 @@ class DeviceDiscoveryDialog(QDialog):
     def _batch_activate(self):
         cams = self._selected_devices()
         if not cams:
-            QMessageBox.information(self, "提示", "请先勾选需要激活的设备")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("disc.warn_select_act"))
             return
         pwd = self.edt_pwd.text()
         msgs = []
@@ -484,17 +496,17 @@ class DeviceDiscoveryDialog(QDialog):
             self._log(line)
             msgs.append(line)
         self._refresh_table()
-        QMessageBox.information(self, "批量激活结果", "\n".join(msgs))
+        msg_box_exec(self, QMessageBox.Information, tr("disc.res_batch_act"), "\n".join(msgs))
 
     def _batch_modify_ip(self):
         cams = self._selected_devices()
         if not cams:
-            QMessageBox.information(self, "提示", "请先勾选需要改 IP 的设备")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("disc.warn_select_ip"))
             return
         try:
             ips = allocate_sequential_ips(self.edt_start_ip.text(), len(cams))
         except Exception as exc:
-            QMessageBox.warning(self, "IP 格式错误", str(exc))
+            msg_box_exec(self, QMessageBox.Warning, tr("disc.ip_format_err"), str(exc))
             return
         mask = self.edt_mask.text().strip()
         gw = self.edt_gw.text().strip()
@@ -506,29 +518,31 @@ class DeviceDiscoveryDialog(QDialog):
             self._log(line)
             msgs.append(line)
         self._refresh_table()
-        QMessageBox.information(self, "批量改 IP 结果", "\n".join(msgs))
+        msg_box_exec(self, QMessageBox.Information, tr("disc.res_batch_ip"), "\n".join(msgs))
 
     def _mount_to_nvr(self):
         cams = self._selected_devices()
         if not cams:
-            QMessageBox.information(self, "提示", "请先勾选需要挂载的摄像头")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("disc.warn_select_mount"))
             return
 
         # Always ask/confirm camera credentials before mounting so wrong/empty passwords are never sent silently.
         cam_dlg = QDialog(self)
-        cam_dlg.setWindowTitle("确认待挂载摄像头登录凭据")
+        cam_dlg.setWindowTitle(tr("disc.dlg_cam_cred_title"))
         cam_form = QFormLayout(cam_dlg)
-        ip_preview = "、".join(c.ip for c in cams[:3]) + (f" 等 {len(cams)} 台" if len(cams) > 3 else "")
-        tip = QLabel(f"即将挂载摄像头：{ip_preview}\nNVR 将使用下方账号密码连接这些摄像头：")
+        ip_preview = ", ".join(c.ip for c in cams[:3]) + (tr("disc.more_cams", count=len(cams)) if len(cams) > 3 else "")
+        tip = QLabel(tr("disc.dlg_cam_cred_tip", preview=ip_preview))
         tip.setWordWrap(True)
         cam_form.addRow(tip)
         edt_cam_user = QLineEdit("admin")
         edt_cam_pwd = QLineEdit(self.edt_pwd.text())
         edt_cam_pwd.setEchoMode(QLineEdit.Password)
-        edt_cam_pwd.setPlaceholderText("请输入摄像头的管理员密码")
-        cam_form.addRow("摄像头账号:", edt_cam_user)
-        cam_form.addRow("摄像头密码:", edt_cam_pwd)
+        edt_cam_pwd.setPlaceholderText(tr("disc.cam_pwd_placeholder"))
+        cam_form.addRow(tr("disc.label_cam_user"), edt_cam_user)
+        cam_form.addRow(tr("disc.label_cam_pwd"), edt_cam_pwd)
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.button(QDialogButtonBox.Ok).setText(tr("common.ok"))
+        btns.button(QDialogButtonBox.Cancel).setText(tr("common.cancel"))
         btns.accepted.connect(cam_dlg.accept)
         btns.rejected.connect(cam_dlg.reject)
         cam_form.addRow(btns)
@@ -538,10 +552,11 @@ class DeviceDiscoveryDialog(QDialog):
         cam_user = edt_cam_user.text().strip() or "admin"
         cam_pwd = edt_cam_pwd.text()
         if not cam_pwd:
-            ans = QMessageBox.question(
+            ans = msg_box_exec(
                 self,
-                "密码为空确认",
-                "摄像头密码为空，NVR 很可能会认证失败。确定继续挂载吗？",
+                QMessageBox.Question,
+                tr("disc.empty_pwd_title"),
+                tr("disc.empty_pwd_msg"),
                 QMessageBox.Yes | QMessageBox.No,
             )
             if ans != QMessageBox.Yes:
@@ -564,7 +579,7 @@ class DeviceDiscoveryDialog(QDialog):
             try:
                 nvr_port = int(self.edt_nvr_port.text().strip() or "8000")
             except ValueError:
-                QMessageBox.warning(self, "提示", "NVR 端口格式无效")
+                msg_box_exec(self, QMessageBox.Warning, tr("common.info"), tr("disc.invalid_nvr_port"))
                 return
             ok, msg, _ = provision_to_nvr_direct(
                 nvr_protocol=self.combo_nvr_proto.currentData(),
@@ -585,30 +600,32 @@ class DeviceDiscoveryDialog(QDialog):
         self._log(("✅ " if ok else "❌ ") + msg)
         if ok:
             self.devices_updated.emit()
-            QMessageBox.information(self, "挂载成功", msg)
+            msg_box_exec(self, QMessageBox.Information, tr("disc.mount_ok_title"), msg)
         else:
-            QMessageBox.warning(self, "挂载失败", msg)
+            msg_box_exec(self, QMessageBox.Warning, tr("disc.mount_fail_title"), msg)
 
     def _add_to_client(self):
         cams = self._selected_devices()
         if not cams:
-            QMessageBox.information(self, "提示", "请先勾选需要添加的设备")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("disc.warn_select_add"))
             return
 
         cam_dlg = QDialog(self)
-        cam_dlg.setWindowTitle("确认添加到客户端的设备凭据")
+        cam_dlg.setWindowTitle(tr("disc.dlg_add_cred_title"))
         cam_form = QFormLayout(cam_dlg)
-        ip_preview = "、".join(c.ip for c in cams[:3]) + (f" 等 {len(cams)} 台" if len(cams) > 3 else "")
-        tip = QLabel(f"即将添加 {ip_preview} 到客户端设备列表：")
+        ip_preview = ", ".join(c.ip for c in cams[:3]) + (tr("disc.more_cams", count=len(cams)) if len(cams) > 3 else "")
+        tip = QLabel(tr("disc.dlg_add_cred_tip", preview=ip_preview))
         tip.setWordWrap(True)
         cam_form.addRow(tip)
         edt_user = QLineEdit("admin")
         edt_pwd = QLineEdit(self.edt_pwd.text())
         edt_pwd.setEchoMode(QLineEdit.Password)
-        edt_pwd.setPlaceholderText("请输入设备管理员密码")
-        cam_form.addRow("用户名:", edt_user)
-        cam_form.addRow("密码:", edt_pwd)
+        edt_pwd.setPlaceholderText(tr("disc.dev_pwd_placeholder"))
+        cam_form.addRow(tr("disc.label_username"), edt_user)
+        cam_form.addRow(tr("disc.label_pwd"), edt_pwd)
         btns = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        btns.button(QDialogButtonBox.Ok).setText(tr("common.ok"))
+        btns.button(QDialogButtonBox.Cancel).setText(tr("common.cancel"))
         btns.accepted.connect(cam_dlg.accept)
         btns.rejected.connect(cam_dlg.reject)
         cam_form.addRow(btns)
@@ -641,27 +658,27 @@ class DeviceDiscoveryDialog(QDialog):
                 ok, res_msg = self.device_manager.add_device(info)
                 if ok:
                     added += 1
-                    self._log(f"[添加到客户端] ✅ {info.name}")
+                    self._log(tr("disc.log_add_ok", name=info.name))
                 else:
                     errors.append(f"{cam.ip}: {res_msg}")
-                    self._log(f"[添加到客户端] ❌ {cam.ip}: {res_msg}")
+                    self._log(tr("disc.log_add_fail", ip=cam.ip, msg=res_msg))
             except Exception as exc:
                 errors.append(f"{cam.ip}: {exc}")
-                self._log(f"[添加到客户端] ❌ {cam.ip}: {exc}")
+                self._log(tr("disc.log_add_fail", ip=cam.ip, msg=exc))
 
         if added:
             self._populate_nvrs()
             self.devices_updated.emit()
         if errors:
-            QMessageBox.warning(self, "添加结果", f"成功添加 {added} 台，失败 {len(errors)} 台：\n" + "\n".join(errors))
+            msg_box_exec(self, QMessageBox.Warning, tr("disc.add_result_title"), tr("disc.add_partial_msg", added=added, failed=len(errors), errors="\n".join(errors)))
         else:
-            QMessageBox.information(self, "添加完成", f"已成功添加 {added} 台设备到客户端")
+            msg_box_exec(self, QMessageBox.Information, tr("disc.add_done_title"), tr("disc.add_done_msg", added=added))
 
     def _export_devices(self):
         if not self._devices:
-            QMessageBox.information(self, "提示", "没有可导出的设备")
+            msg_box_exec(self, QMessageBox.Information, tr("common.info"), tr("disc.no_export_devices"))
             return
-        path, _ = QFileDialog.getSaveFileName(self, "导出扫描结果", "discovered_devices.csv", "CSV (*.csv);;JSON (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("disc.export_save_title"), "discovered_devices.csv", "CSV (*.csv);;JSON (*.json)")
         if not path:
             return
         if path.lower().endswith(".json"):
@@ -685,7 +702,11 @@ class DeviceDiscoveryDialog(QDialog):
         else:
             with open(path, "w", newline="", encoding="utf-8-sig") as f:
                 w = csv.writer(f)
-                w.writerow(["协议", "来源", "IP", "端口", "掩码", "网关", "型号", "MAC", "序列号", "已激活"])
+                w.writerow([
+                    tr("disc.csv_proto"), tr("disc.csv_via"), "IP", tr("disc.csv_port"),
+                    tr("disc.csv_mask"), tr("disc.csv_gw"), tr("disc.csv_model"),
+                    "MAC", tr("disc.csv_serial"), tr("disc.csv_activated"),
+                ])
                 for d in self._devices:
                     w.writerow([d.protocol, d.discovered_via, d.ip, d.port, d.netmask, d.gateway, d.model, d.mac, d.serial_no, d.activated])
-        self._log(f"[导出] 已保存到 {path}")
+        self._log(tr("disc.log_exported", path=path))
