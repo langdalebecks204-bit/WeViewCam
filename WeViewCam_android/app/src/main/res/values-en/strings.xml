@@ -41,6 +41,13 @@
     <string name="status_disconnected">Disconnected</string>
     <string name="default_channel_name">Channel %1$d</string>
     <string name="unknown_protocol">Unknown</string>
+    <string name="proto_hikvision">Hikvision SDK</string>
+    <string name="proto_onvif">ONVIF Standard</string>
+    <string name="proto_dahua">Dahua NetSDK</string>
+    <string name="proto_custom_rtsp">Custom RTSP</string>
+    <string name="eth_no_dhcp_suffix">169.254.x.x (Link-Local)</string>
+    <string name="eth_connected_fmt">Type-C Ethernet connected: %1$s (%2$s)</string>
+    <string name="eth_not_detected">Type-C Ethernet not detected (using default LAN interface)</string>
 
     <!-- Live View -->
     <string name="live_preview">Live Video Preview</string>
@@ -234,6 +241,7 @@
     <string name="ch_mgr_subtitle_fmt">Device Address: %1$s</string>
     <string name="ch_mgr_tip">Tip: Disabled channels are hidden in Live View; tap a row to rename.</string>
     <string name="ch_mgr_summary_fmt">Total %1$d channels · %2$d enabled</string>
+    <string name="ch_mgr_summary_default">Total 0 channels · 0 enabled</string>
     <string name="ch_mgr_enable_all">Enable All</string>
     <string name="ch_mgr_enable_online">Online Only</string>
     <string name="ch_mgr_disable_all">Disable All</string>

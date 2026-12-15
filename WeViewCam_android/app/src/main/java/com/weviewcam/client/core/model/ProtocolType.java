@@ -1,6 +1,9 @@
 package com.weviewcam.client.core.model;
 
+import android.content.Context;
+
 import com.google.gson.annotations.SerializedName;
+import com.weviewcam.client.R;
 
 public enum ProtocolType {
     @SerializedName(value = "hikvision", alternate = {"HIKVISION"})
@@ -29,6 +32,22 @@ public enum ProtocolType {
 
     public String getDisplayName() {
         return displayName;
+    }
+
+    public String getDisplayName(Context context) {
+        if (context == null) return displayName;
+        switch (this) {
+            case HIKVISION:
+                return context.getString(R.string.proto_hikvision);
+            case ONVIF:
+                return context.getString(R.string.proto_onvif);
+            case DAHUA:
+                return context.getString(R.string.proto_dahua);
+            case CUSTOM_RTSP:
+                return context.getString(R.string.proto_custom_rtsp);
+            default:
+                return displayName;
+        }
     }
 
     public static ProtocolType fromString(String text) {

@@ -13,6 +13,8 @@ import android.os.Looper;
 
 import androidx.annotation.NonNull;
 
+import com.weviewcam.client.R;
+
 import java.io.IOException;
 import java.net.DatagramSocket;
 import java.net.Inet4Address;
@@ -185,10 +187,10 @@ public class EthernetNetworkHelper {
     public String getFormattedStatus() {
         if (isEthernetConnected()) {
             String ifDisplay = !interfaceName.isEmpty() ? interfaceName : "USB-Ethernet";
-            String ipDisplay = !localIpv4.isEmpty() ? localIpv4 : "169.254.x.x (无DHCP直连)";
-            return "Type-C 有线网卡已连接: " + ifDisplay + " (" + ipDisplay + ")";
+            String ipDisplay = !localIpv4.isEmpty() ? localIpv4 : context.getString(R.string.eth_no_dhcp_suffix);
+            return context.getString(R.string.eth_connected_fmt, ifDisplay, ipDisplay);
         }
-        return "未检测到 Type-C 有线网卡（将尝试默认局域网接口）";
+        return context.getString(R.string.eth_not_detected);
     }
 
     public NetworkInterface getEthernetNetworkInterface() {

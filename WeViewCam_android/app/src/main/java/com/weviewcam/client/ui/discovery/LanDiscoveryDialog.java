@@ -78,6 +78,7 @@ public class LanDiscoveryDialog extends Dialog {
         super(context);
         this.importedListener = importedListener;
         this.ethHelper = new EthernetNetworkHelper(context);
+        this.discoveryManager.setContext(context);
     }
 
     @Override

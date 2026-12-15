@@ -62,7 +62,7 @@ public class DeviceEditDialog extends Dialog {
         ProtocolType[] protocols = ProtocolType.values();
         String[] protoLabels = new String[protocols.length];
         for (int i = 0; i < protocols.length; i++) {
-            protoLabels[i] = protocols[i].getDisplayName();
+            protoLabels[i] = protocols[i].getDisplayName(getContext());
         }
 
         ArrayAdapter<String> adapter = new ArrayAdapter<>(getContext(), android.R.layout.simple_spinner_item, protoLabels);

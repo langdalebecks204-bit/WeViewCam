@@ -75,6 +75,19 @@ public class LanDeviceDiscoveryManager {
     }
 
     private volatile LogListener logListener;
+    private volatile Context appContext;
+
+    public void setContext(Context context) {
+        this.appContext = context != null ? context.getApplicationContext() : null;
+    }
+
+    private boolean isEn() {
+        return com.weviewcam.client.core.util.LocaleManager.isEnglish(appContext);
+    }
+
+    private String t(String zh, String en) {
+        return isEn() ? en : zh;
+    }
 
     public void setLogListener(LogListener listener) {
         this.logListener = listener;
@@ -89,6 +102,7 @@ public class LanDeviceDiscoveryManager {
     }
 
     public List<DiscoveredCamera> scanAll(Context context, EthernetNetworkHelper ethHelper, int timeoutMs) {
+        if (context != null) setContext(context);
         Map<String, DiscoveredCamera> found = new LinkedHashMap<>();
         WifiManager.MulticastLock lock = acquireMulticastLock(context);
 
@@ -98,13 +112,15 @@ public class LanDeviceDiscoveryManager {
         }
 
         try {
-            log("[Scan] 开始多协议局域网搜索 (SADP + Dahua + ONVIF)...");
+            log(t("[Scan] 开始多协议局域网搜索 (SADP + Dahua + ONVIF)...",
+                    "[Scan] Starting multi-protocol LAN discovery (SADP + Dahua + ONVIF)..."));
             // 1. Hikvision SADP (UDP 239.255.255.250:37020)
             List<DiscoveredCamera> sadpList = discoverHikvisionSadp(ethHelper, Math.max(1500, timeoutMs / 2));
             for (DiscoveredCamera cam : sadpList) {
                 found.put(cam.getUniqueKey(), cam);
             }
-            log("[SADP] 搜索命中 " + sadpList.size() + " 台设备");
+            log(t("[SADP] 搜索命中 " + sadpList.size() + " 台设备",
+                    "[SADP] Found " + sadpList.size() + " device(s)"));
 
             // 2. Dahua NetSDK SearchDevices
             List<DiscoveredCamera> dahuaList = discoverDahua(Math.max(1500, timeoutMs / 2));
@@ -114,7 +130,8 @@ public class LanDeviceDiscoveryManager {
                     found.put(k, cam);
                 }
             }
-            log("[Dahua] 搜索命中 " + dahuaList.size() + " 台设备");
+            log(t("[Dahua] 搜索命中 " + dahuaList.size() + " 台设备",
+                    "[Dahua] Found " + dahuaList.size() + " device(s)"));
 
             // 3. ONVIF WS-Discovery (UDP 239.255.255.250:3702)
             List<DiscoveredCamera> onvifList = discoverOnvif(ethHelper, Math.max(1200, timeoutMs / 2));
@@ -130,7 +147,8 @@ public class LanDeviceDiscoveryManager {
                     found.put(cam.getUniqueKey(), cam);
                 }
             }
-            log("[ONVIF] 搜索命中 " + onvifList.size() + " 台设备，总计去重后 " + found.size() + " 台");
+            log(t("[ONVIF] 搜索命中 " + onvifList.size() + " 台设备，总计去重后 " + found.size() + " 台",
+                    "[ONVIF] Found " + onvifList.size() + " device(s); total unique: " + found.size()));
         } finally {
             if (boundProcess && ethHelper != null) {
                 ethHelper.bindProcessToEthernet(false);
@@ -182,7 +200,7 @@ public class LanDeviceDiscoveryManager {
             }
         } catch (Throwable t) {
             AppLogger.d(MODULE, "discoverHikvisionSadp err=" + t.getMessage());
-            log("[SADP] 扫描异常: " + t.getMessage());
+            log(t("[SADP] 扫描异常: " + t.getMessage(), "[SADP] Scan error: " + t.getMessage()));
         } finally {
             closeQuietly(rxSocket);
             closeQuietly(txSocket);
@@ -245,7 +263,7 @@ public class LanDeviceDiscoveryManager {
         try {
             return com.weviewcam.client.adapters.dahua.DahuaAdapter.initSdkOnce();
         } catch (Throwable t) {
-            log("[Dahua] SDK 初始化失败: " + t.getMessage());
+            log(t("[Dahua] SDK 初始化失败: " + t.getMessage(), "[Dahua] SDK init failed: " + t.getMessage()));
             return false;
         }
     }
@@ -274,7 +292,8 @@ public class LanDeviceDiscoveryManager {
                 cam.activated = isDahuaInitActivated(devInfo.byInitStatus);
                 cam.dhcpEnabled = devInfo.bDhcpEn;
                 cam.rawHandle = devInfo;
-                log(String.format(Locale.US, "[Dahua] 发现 %s (%s) byInitStatus=0x%02x initBits=%d activated=%s",
+                log(String.format(Locale.US, t("[Dahua] 发现 %s (%s) byInitStatus=0x%02x initBits=%d activated=%s",
+                        "[Dahua] Discovered %s (%s) byInitStatus=0x%02x initBits=%d activated=%s"),
                         cam.ip, cam.mac, devInfo.byInitStatus & 0xFF, initBits, cam.activated));
                 synchronized (list) {
                     list.add(cam);
@@ -292,10 +311,10 @@ public class LanDeviceDiscoveryManager {
 
     public OperationResult activateCamera(EthernetNetworkHelper ethHelper, DiscoveredCamera cam, String adminPassword) {
         if (cam == null) {
-            return new OperationResult(false, "设备信息为空");
+            return new OperationResult(false, t("设备信息为空", "Device info is empty"));
         }
         if (adminPassword == null || adminPassword.length() < 8) {
-            return new OperationResult(false, "激活密码至少需要 8 位字符");
+            return new OperationResult(false, t("激活密码至少需要 8 位字符", "Password must be at least 8 characters"));
         }
 
         boolean boundProcess = false;
@@ -322,12 +341,12 @@ public class LanDeviceDiscoveryManager {
                 boolean ok = INetSDK.InitDevAccount(in, out, 5000, null);
                 if (ok) {
                     cam.activated = true;
-                    log("[Dahua] 激活成功: " + cam.ip);
-                    return new OperationResult(true, "大华/乐橙设备激活成功");
+                    log(t("[Dahua] 激活成功: " + cam.ip, "[Dahua] Activated: " + cam.ip));
+                    return new OperationResult(true, t("大华/乐橙设备激活成功", "Dahua/Imou device activated"));
                 }
                 int err = INetSDK.GetLastError();
-                log("[Dahua] 激活失败: err=" + err);
-                return new OperationResult(false, "大华/乐橙激活失败 (err=" + err + ")");
+                log(t("[Dahua] 激活失败: err=" + err, "[Dahua] Activation failed: err=" + err));
+                return new OperationResult(false, t("大华/乐橙激活失败 (err=" + err + ")", "Dahua/Imou activation failed (err=" + err + ")"));
             }
 
             // 1. Hikvision SADP encrypted activation (exchangecode RSA-1024 + AES-128-ECB)
@@ -346,13 +365,13 @@ public class LanDeviceDiscoveryManager {
                     String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
                     if (isSadpSuccess(resp) || (resp != null && resp.contains("<Activated>true</Activated>"))) {
                         cam.activated = true;
-                        log("[SADP] 海康设备 " + cam.ip + " 加密握手激活成功");
-                        return new OperationResult(true, "海康设备加密激活成功");
+                        log(t("[SADP] 海康设备 " + cam.ip + " 加密握手激活成功", "[SADP] Hikvision " + cam.ip + " activated (encrypted)"));
+                        return new OperationResult(true, t("海康设备加密激活成功", "Hikvision device activated (encrypted)"));
                     }
-                    log("[SADP] 加密激活返回未确认: " + summarizeXmlResult(resp));
+                    log(t("[SADP] 加密激活返回未确认: " + summarizeXmlResult(resp), "[SADP] Encrypted activation unconfirmed: " + summarizeXmlResult(resp)));
                 }
             } catch (Throwable t) {
-                log("[SADP] exchangecode 握手异常，尝试兼容模式: " + t.getMessage());
+                log(t("[SADP] exchangecode 握手异常，尝试兼容模式: " + t.getMessage(), "[SADP] exchangecode error, trying fallback: " + t.getMessage()));
             }
 
             // 2. Fallback: legacy plaintext SADP activate
@@ -367,10 +386,11 @@ public class LanDeviceDiscoveryManager {
             String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
             if (isSadpSuccess(resp) || (resp != null && resp.contains("<Activated>true</Activated>"))) {
                 cam.activated = true;
-                log("[SADP] 海康设备 " + cam.ip + " 兼容模式激活成功");
-                return new OperationResult(true, "海康设备激活成功");
+                log(t("[SADP] 海康设备 " + cam.ip + " 兼容模式激活成功", "[SADP] Hikvision " + cam.ip + " activated (legacy)"));
+                return new OperationResult(true, t("海康设备激活成功", "Hikvision device activated"));
             }
-            return new OperationResult(false, "海康激活失败（密码需 8-16 位且含数字/字母/符号中至少两类；请查看底部诊断日志）");
+            return new OperationResult(false, t("海康激活失败（密码需 8-16 位且含数字/字母/符号中至少两类；请查看底部诊断日志）",
+                    "Hikvision activation failed (password needs 8-16 chars with >=2 types; check diagnostic log)"));
         } finally {
             if (boundProcess && ethHelper != null) {
                 ethHelper.bindProcessToEthernet(false);
@@ -386,8 +406,8 @@ public class LanDeviceDiscoveryManager {
             String gateway,
             String adminPassword
     ) {
-        if (cam == null) return new OperationResult(false, "设备信息为空");
-        if (newIp == null || newIp.trim().isEmpty()) return new OperationResult(false, "新 IP 不能为空");
+        if (cam == null) return new OperationResult(false, t("设备信息为空", "Device info is empty"));
+        if (newIp == null || newIp.trim().isEmpty()) return new OperationResult(false, t("新 IP 不能为空", "New IP cannot be empty"));
         String targetIp = newIp.trim();
         String mask = (subnetMask == null || subnetMask.trim().isEmpty()) ? "255.255.255.0" : subnetMask.trim();
         String gw = gateway == null ? "" : gateway.trim();
@@ -424,12 +444,12 @@ public class LanDeviceDiscoveryManager {
                     cam.subnetMask = mask;
                     cam.gateway = gw;
                     cam.dhcpEnabled = false;
-                    log("[Dahua] 改 IP 成功: " + cam.ip);
-                    return new OperationResult(true, "大华/乐橙设备改 IP 成功: " + cam.ip);
+                    log(t("[Dahua] 改 IP 成功: " + cam.ip, "[Dahua] IP updated: " + cam.ip));
+                    return new OperationResult(true, t("大华/乐橙设备改 IP 成功: " + cam.ip, "Dahua/Imou IP updated: " + cam.ip));
                 }
                 int err = INetSDK.GetLastError();
-                log("[Dahua] 改 IP 失败: err=" + err);
-                return new OperationResult(false, "大华/乐橙改 IP 失败 (err=" + err + ")");
+                log(t("[Dahua] 改 IP 失败: err=" + err, "[Dahua] IP modify failed: err=" + err));
+                return new OperationResult(false, t("大华/乐橙改 IP 失败 (err=" + err + ")", "Dahua/Imou IP modify failed (err=" + err + ")"));
             }
 
             // 1. Hikvision SADP update with Base64(MD5(password)) + PWErrorParse
@@ -442,12 +462,12 @@ public class LanDeviceDiscoveryManager {
                     cam.ip = targetIp;
                     cam.subnetMask = mask;
                     cam.gateway = gw;
-                    log("[SADP] MD5-Base64 改 IP 成功: " + cam.ip);
-                    return new OperationResult(true, "海康设备改 IP 成功: " + cam.ip);
+                    log(t("[SADP] MD5-Base64 改 IP 成功: " + cam.ip, "[SADP] MD5-Base64 IP updated: " + cam.ip));
+                    return new OperationResult(true, t("海康设备改 IP 成功: " + cam.ip, "Hikvision IP updated: " + cam.ip));
                 }
-                log("[SADP] MD5-Base64 改 IP 未成功: " + summarizeXmlResult(resp));
+                log(t("[SADP] MD5-Base64 改 IP 未成功: " + summarizeXmlResult(resp), "[SADP] MD5-Base64 IP modify failed: " + summarizeXmlResult(resp)));
             } catch (Throwable t) {
-                log("[SADP] MD5-Base64 改 IP 异常: " + t.getMessage());
+                log(t("[SADP] MD5-Base64 改 IP 异常: " + t.getMessage(), "[SADP] MD5-Base64 IP modify error: " + t.getMessage()));
             }
 
             // 2. Fallback: SADP exchangecode + AES-128-ECB encrypted update
@@ -463,12 +483,12 @@ public class LanDeviceDiscoveryManager {
                         cam.ip = targetIp;
                         cam.subnetMask = mask;
                         cam.gateway = gw;
-                        log("[SADP] exchangecode 加密改 IP 成功: " + cam.ip);
-                        return new OperationResult(true, "海康设备改 IP 成功: " + cam.ip);
+                        log(t("[SADP] exchangecode 加密改 IP 成功: " + cam.ip, "[SADP] Encrypted IP updated: " + cam.ip));
+                        return new OperationResult(true, t("海康设备改 IP 成功: " + cam.ip, "Hikvision IP updated: " + cam.ip));
                     }
                 }
             } catch (Throwable t) {
-                log("[SADP] exchangecode 改 IP 异常: " + t.getMessage());
+                log(t("[SADP] exchangecode 改 IP 异常: " + t.getMessage(), "[SADP] exchangecode IP modify error: " + t.getMessage()));
             }
 
             // 3. Fallback: ISAPI HTTP PUT (same-subnet fallback with Digest Auth)
@@ -482,7 +502,8 @@ public class LanDeviceDiscoveryManager {
                 }
             }
 
-            return new OperationResult(false, "改 IP 未收到成功响应，请检查管理员密码是否正确");
+            return new OperationResult(false, t("改 IP 未收到成功响应，请检查管理员密码是否正确",
+                    "No success response for IP change; verify admin password"));
         } finally {
             if (boundProcess && ethHelper != null) {
                 ethHelper.bindProcessToEthernet(false);
@@ -499,7 +520,7 @@ public class LanDeviceDiscoveryManager {
             String adminPassword
     ) {
         if (cameras == null || cameras.isEmpty()) {
-            return new OperationResult(false, "未选择任何设备");
+            return new OperationResult(false, t("未选择任何设备", "No devices selected"));
         }
         List<String> targetIps;
         try {
@@ -520,14 +541,16 @@ public class LanDeviceDiscoveryManager {
                 detail.append(cam.ip).append(" -> ").append(assignedIp).append(": ").append(r.message).append("\n");
             }
         }
-        String summary = "批量改 IP 完成: 成功 " + okCount + "/" + cameras.size()
-                + (detail.length() > 0 ? "\n失败明细:\n" + detail : "");
+        String summary = t("批量改 IP 完成: 成功 " + okCount + "/" + cameras.size()
+                + (detail.length() > 0 ? "\n失败明细:\n" + detail : ""),
+                "Batch IP complete: " + okCount + "/" + cameras.size() + " succeeded"
+                        + (detail.length() > 0 ? "\nFailures:\n" + detail : ""));
         return new OperationResult(okCount == cameras.size(), summary);
     }
 
     public OperationResult factoryResetCamera(EthernetNetworkHelper ethHelper, DiscoveredCamera cam, String adminPassword) {
-        if (cam == null) return new OperationResult(false, "设备信息为空");
-        if (cam.ip == null || cam.ip.isEmpty()) return new OperationResult(false, "设备 IP 为空，无法执行恢复出厂");
+        if (cam == null) return new OperationResult(false, t("设备信息为空", "Device info is empty"));
+        if (cam.ip == null || cam.ip.isEmpty()) return new OperationResult(false, t("设备 IP 为空，无法执行恢复出厂", "Device IP is empty; cannot factory reset"));
         String pwd = adminPassword != null ? adminPassword : "";
 
         boolean boundProcess = false;
@@ -549,9 +572,11 @@ public class LanDeviceDiscoveryManager {
                         boolean fullOk = HCNetSDKJNAInstance.getInstance().NET_DVR_RemoteControl(
                                 userId, 3420, info.getPointer(), info.size());
                         int err = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
-                        log("[Reset] HCNetSDK RemoteControl(3420 完全恢复) ok=" + fullOk + " err=" + err);
+                        log(t("[Reset] HCNetSDK RemoteControl(3420 完全恢复) ok=" + fullOk + " err=" + err,
+                                "[Reset] HCNetSDK RemoteControl(3420 full) ok=" + fullOk + " err=" + err));
                         if (fullOk) {
-                            return new OperationResult(true, "已下发完全恢复出厂指令（设备将重启并恢复未激活状态）");
+                            return new OperationResult(true, t("已下发完全恢复出厂指令（设备将重启并恢复未激活状态）",
+                                    "Full factory reset sent (device will reboot to unactivated state)"));
                         }
                         softRestoreFallback = true;
                     } finally {
@@ -559,7 +584,8 @@ public class LanDeviceDiscoveryManager {
                     }
                 } else {
                     int err = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
-                    log("[Reset] HCNetSDK 登录失败 (" + cam.ip + ", err=" + err + ")，尝试 ISAPI Digest...");
+                    log(t("[Reset] HCNetSDK 登录失败 (" + cam.ip + ", err=" + err + ")，尝试 ISAPI Digest...",
+                            "[Reset] HCNetSDK login failed (" + cam.ip + ", err=" + err + "), trying ISAPI Digest..."));
                 }
 
                 // 2. Try ISAPI full factory reset endpoints (Digest Auth)
@@ -574,7 +600,8 @@ public class LanDeviceDiscoveryManager {
                     OperationResult isapiRes = isapiPut(ethHelper, cam.ip, httpPort, ep, "", "admin", pwd);
                     log("[Reset] ISAPI PUT " + ep + " -> " + isapiRes.message);
                     if (isapiRes.success) {
-                        return new OperationResult(true, "ISAPI 已触发完全恢复出厂设置（设备将重启）");
+                        return new OperationResult(true, t("ISAPI 已触发完全恢复出厂设置（设备将重启）",
+                                "ISAPI triggered full factory reset (device rebooting)"));
                     }
                     lastErr = isapiRes.message;
                 }
@@ -586,23 +613,27 @@ public class LanDeviceDiscoveryManager {
                         try {
                             boolean softOk = HCNetSDK.getInstance().NET_DVR_RestoreConfig(uid2);
                             int err2 = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
-                            log("[Reset] HCNetSDK NET_DVR_RestoreConfig(简单恢复) ok=" + softOk + " err=" + err2);
+                            log(t("[Reset] HCNetSDK NET_DVR_RestoreConfig(简单恢复) ok=" + softOk + " err=" + err2,
+                                    "[Reset] HCNetSDK NET_DVR_RestoreConfig ok=" + softOk + " err=" + err2));
                             if (softOk) {
-                                return new OperationResult(true, "已执行参数恢复（该机型不支持远程完全恢复，IP/密码可能保留）");
+                                return new OperationResult(true, t("已执行参数恢复（该机型不支持远程完全恢复，IP/密码可能保留）",
+                                        "Config restored (full remote reset unsupported; IP/password may persist)"));
                             }
                         } finally {
                             HCNetSDKJNAInstance.getInstance().NET_DVR_Logout(uid2);
                         }
                     }
                 }
-                return new OperationResult(false, "恢复出厂失败 (" + lastErr + "；请确保相机与手机在同一网段且密码正确)");
+                return new OperationResult(false, t("恢复出厂失败 (" + lastErr + "；请确保相机与手机在同一网段且密码正确)",
+                        "Factory reset failed (" + lastErr + "; check subnet and password)"));
             }
 
             if (cam.protocol == ProtocolType.DAHUA) {
                 return factoryResetDahua(ethHelper, cam, pwd);
             }
 
-            return new OperationResult(false, "当前协议暂不支持一键恢复出厂（仅支持海康与大华/乐橙设备）");
+            return new OperationResult(false, t("当前协议暂不支持一键恢复出厂（仅支持海康与大华/乐橙设备）",
+                    "Factory reset unsupported for this protocol (Hikvision/Dahua only)"));
         } finally {
             if (boundProcess && ethHelper != null) {
                 ethHelper.bindProcessToEthernet(false);
@@ -618,13 +649,13 @@ public class LanDeviceDiscoveryManager {
             String camPass
     ) {
         if (nvrDevice == null || nvrDevice.getIp() == null || nvrDevice.getIp().isEmpty()) {
-            return new OperationResult(false, "目标 NVR 设备无效");
+            return new OperationResult(false, t("目标 NVR 设备无效", "Invalid target NVR"));
         }
         if (cameras == null || cameras.isEmpty()) {
-            return new OperationResult(false, "未选择要挂载的相机");
+            return new OperationResult(false, t("未选择要挂载的相机", "No cameras selected"));
         }
         if (nvrDevice.getProtocol() != ProtocolType.HIKVISION) {
-            return new OperationResult(false, "目前仅支持海康 NVR 一键挂载通道");
+            return new OperationResult(false, t("目前仅支持海康 NVR 一键挂载通道", "Only Hikvision NVR mounting is supported"));
         }
 
         boolean boundProcess = false;
@@ -638,14 +669,17 @@ public class LanDeviceDiscoveryManager {
             nvrUserId = loginHikvision(nvrDevice.getIp(), nvrPort, nvrDevice.getUsername(), nvrDevice.getPassword());
             if (nvrUserId < 0) {
                 int err = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
-                return new OperationResult(false, "登录 NVR 失败 (" + nvrDevice.getIp() + ", err=" + err + ")");
+                return new OperationResult(false, t("登录 NVR 失败 (" + nvrDevice.getIp() + ", err=" + err + ")",
+                        "NVR login failed (" + nvrDevice.getIp() + ", err=" + err + ")"));
             }
-            log("[NVR] 已登录海康 NVR: " + nvrDevice.getIp() + " (userId=" + nvrUserId + ")");
+            log(t("[NVR] 已登录海康 NVR: " + nvrDevice.getIp() + " (userId=" + nvrUserId + ")",
+                    "[NVR] Logged in Hikvision NVR: " + nvrDevice.getIp() + " (userId=" + nvrUserId + ")"));
 
             NET_DVR_IPPARACFG_V40 firstCfg = new NET_DVR_IPPARACFG_V40();
             if (!HCNetSDK.getInstance().NET_DVR_GetDVRConfig(nvrUserId, HCNetSDK.NET_DVR_GET_IPPARACFG_V40, 0, firstCfg)) {
                 int err = HCNetSDK.getInstance().NET_DVR_GetLastError();
-                return new OperationResult(false, "读取 NVR IP 通道配置失败 (err=" + err + ")");
+                return new OperationResult(false, t("读取 NVR IP 通道配置失败 (err=" + err + ")",
+                        "Failed to read NVR IP channel config (err=" + err + ")"));
             }
 
             int groupNum = Math.max(1, firstCfg.dwGroupNum > 0 ? firstCfg.dwGroupNum : (firstCfg.dwDChanNum + 63) / 64);
@@ -708,17 +742,19 @@ public class LanDeviceDiscoveryManager {
                     boolean setOk = HCNetSDK.getInstance().NET_DVR_SetDVRConfig(nvrUserId, HCNetSDK.NET_DVR_SET_IPPARACFG_V40, g, cfg);
                     if (!setOk) {
                         int err = HCNetSDK.getInstance().NET_DVR_GetLastError();
-                        log("[NVR] 写入组 " + g + " 失败 (err=" + err + ")");
-                        return new OperationResult(false, "写入 NVR 通道配置失败 (err=" + err + "，若为 err=11 请检查 NVR 通道协议或固件限制)");
+                        log(t("[NVR] 写入组 " + g + " 失败 (err=" + err + ")", "[NVR] Write group " + g + " failed (err=" + err + ")"));
+                        return new OperationResult(false, t("写入 NVR 通道配置失败 (err=" + err + "，若为 err=11 请检查 NVR 通道协议或固件限制)",
+                                "Failed to write NVR config (err=" + err + ")"));
                     }
-                    log("[NVR] 组 " + g + " 通道配置写入成功");
+                    log(t("[NVR] 组 " + g + " 通道配置写入成功", "[NVR] Group " + g + " config written"));
                 }
             }
 
             if (mountedCount == 0) {
-                return new OperationResult(false, "未找到空闲 NVR 通道槽位");
+                return new OperationResult(false, t("未找到空闲 NVR 通道槽位", "No free NVR channel slot found"));
             }
-            return new OperationResult(true, "成功挂载 " + mountedCount + " 路相机到 NVR:\n" + report.toString().trim());
+            return new OperationResult(true, t("成功挂载 " + mountedCount + " 路相机到 NVR:\n" + report.toString().trim(),
+                    "Mounted " + mountedCount + " camera(s) to NVR:\n" + report.toString().trim()));
         } finally {
             if (nvrUserId >= 0) {
                 HCNetSDKJNAInstance.getInstance().NET_DVR_Logout(nvrUserId);
@@ -755,11 +791,11 @@ public class LanDeviceDiscoveryManager {
                 + "</Probe>";
         String resp = sendSadpCommand(ethHelper, xml, uuid, 3500);
         if (resp == null) {
-            log("[SADP] exchangecode 超时未收到设备响应 (UDP 37020)");
+            log(t("[SADP] exchangecode 超时未收到设备响应 (UDP 37020)", "[SADP] exchangecode timeout (UDP 37020)"));
             return null;
         }
         if (!isSadpSuccess(resp)) {
-            log("[SADP] exchangecode 被设备拒绝: " + summarizeXmlResult(resp));
+            log(t("[SADP] exchangecode 被设备拒绝: " + summarizeXmlResult(resp), "[SADP] exchangecode rejected: " + summarizeXmlResult(resp)));
             return null;
         }
         String codeB64 = extractXmlTag(resp, "Code");
@@ -768,10 +804,11 @@ public class LanDeviceDiscoveryManager {
         }
         try {
             byte[] szRandom = SadpCryptoHelper.decryptExchangeCode(keyPair.getPrivate(), codeB64);
-            log("[SADP] exchangecode 密钥交换成功 (key_len=" + szRandom.length + ")");
+            log(t("[SADP] exchangecode 密钥交换成功 (key_len=" + szRandom.length + ")",
+                    "[SADP] exchangecode key exchange OK (key_len=" + szRandom.length + ")"));
             return szRandom;
         } catch (Throwable t) {
-            log("[SADP] exchangecode RSA 解密失败: " + t.getMessage());
+            log(t("[SADP] exchangecode RSA 解密失败: " + t.getMessage(), "[SADP] exchangecode RSA decrypt failed: " + t.getMessage()));
             return null;
         }
     }
@@ -915,7 +952,7 @@ public class LanDeviceDiscoveryManager {
             loginInfo.write();
             return HCNetSDKJNAInstance.getInstance().NET_DVR_Login_V40(loginInfo.getPointer(), devInfo.getPointer());
         } catch (Throwable t) {
-            log("[HCNetSDK] 登录异常: " + t.getMessage());
+            log(t("[HCNetSDK] 登录异常: " + t.getMessage(), "[HCNetSDK] Login error: " + t.getMessage()));
             return -1;
         }
     }
@@ -940,8 +977,8 @@ public class LanDeviceDiscoveryManager {
         OperationResult res = isapiPut(ethHelper, cam.ip, cam.httpPort > 0 ? cam.httpPort : 80,
                 "/ISAPI/System/Network/interfaces/1/ipAddress", body, user, pass);
         if (res.success) {
-            log("[ISAPI] 改 IP 成功: " + newIp);
-            return new OperationResult(true, "ISAPI 改 IP 成功: " + newIp);
+            log(t("[ISAPI] 改 IP 成功: " + newIp, "[ISAPI] IP updated: " + newIp));
+            return new OperationResult(true, t("ISAPI 改 IP 成功: " + newIp, "ISAPI IP updated: " + newIp));
         }
         return res;
     }
@@ -949,7 +986,8 @@ public class LanDeviceDiscoveryManager {
     private OperationResult factoryResetDahua(EthernetNetworkHelper ethHelper, DiscoveredCamera cam, String pwd) {
         int sdkPort = cam.port > 0 ? cam.port : 37777;
         int httpPort = cam.httpPort > 0 ? cam.httpPort : 80;
-        log("[Dahua] 开始恢复出厂: ip=" + cam.ip + " port=" + sdkPort + " http=" + httpPort + " mac=" + cam.mac);
+        log(t("[Dahua] 开始恢复出厂: ip=" + cam.ip + " port=" + sdkPort + " http=" + httpPort + " mac=" + cam.mac,
+                "[Dahua] Starting factory reset: ip=" + cam.ip + " port=" + sdkPort + " http=" + httpPort + " mac=" + cam.mac));
 
         if (ensureDahuaSdk()) {
             NET_IN_LOGIN_WITH_HIGHLEVEL_SECURITY stuIn = new NET_IN_LOGIN_WITH_HIGHLEVEL_SECURITY();
@@ -1024,8 +1062,9 @@ public class LanDeviceDiscoveryManager {
                         }
                         return new OperationResult(
                                 true,
-                                "已通过大华 NetSDK 下发恢复出厂指令 (" + cam.ip + ")，设备重启后将恢复默认 IP (192.168.1.108)。"
-                                        + "注：大华/乐橙部分固件远程恢复默认会保留原密码与激活状态，如需清除密码请使用机身复位键。"
+                                t("已通过大华 NetSDK 下发恢复出厂指令 (" + cam.ip + ")，设备重启后将恢复默认 IP (192.168.1.108)。"
+                                        + "注：大华/乐橙部分固件远程恢复默认会保留原密码与激活状态，如需清除密码请使用机身复位键。",
+                                        "Dahua NetSDK factory reset sent (" + cam.ip + "). Device will reboot to default IP 192.168.1.108.")
                         );
                     }
                 } finally {
@@ -1047,11 +1086,13 @@ public class LanDeviceDiscoveryManager {
             OperationResult cgiRes = httpDigestRequest(ethHelper, cam.ip, httpPort, "GET", path, null, "admin", pwd);
             log("[Dahua CGI " + path + "] ok=" + cgiRes.success + " msg=" + cgiRes.message);
             if (cgiRes.success) {
-                return new OperationResult(true, "已向 " + cam.ip + " 下发大华/乐橙恢复出厂指令，请等待 1~2 分钟设备重启后重新扫描");
+                return new OperationResult(true, t("已向 " + cam.ip + " 下发大华/乐橙恢复出厂指令，请等待 1~2 分钟设备重启后重新扫描",
+                        "Factory reset sent to " + cam.ip + ". Wait 1-2 min for reboot and rescan."));
             }
             lastErr = cgiRes.message;
         }
-        return new OperationResult(false, "大华/乐橙恢复出厂失败（请确保设备已改到同网段且密码正确）: " + lastErr);
+        return new OperationResult(false, t("大华/乐橙恢复出厂失败（请确保设备已改到同网段且密码正确）: " + lastErr,
+                "Dahua/Imou factory reset failed (check subnet & password): " + lastErr));
     }
 
     private boolean isTcpReachable(EthernetNetworkHelper ethHelper, String ip, int port, int timeoutMs) {
@@ -1176,10 +1217,10 @@ public class LanDeviceDiscoveryManager {
         return resp != null && resp.contains("<Result>success</Result>");
     }
 
-    private static String summarizeXmlResult(String resp) {
-        if (resp == null) return "无响应";
+    private String summarizeXmlResult(String resp) {
+        if (resp == null) return t("无响应", "No response");
         String r = extractXmlTag(resp, "Result");
-        return r.isEmpty() ? "未知响应" : ("Result=" + r);
+        return r.isEmpty() ? t("未知响应", "Unknown response") : ("Result=" + r);
     }
 
     public static DiscoveredCamera parseHikvisionSadpXml(String xml) {
@@ -1241,7 +1282,7 @@ public class LanDeviceDiscoveryManager {
         if (nm.find()) {
             cam.model = nm.group(1).replace("%20", " ");
         } else {
-            cam.model = "ONVIF 设备";
+            cam.model = "ONVIF";
         }
         if (cam.ip.isEmpty()) return null;
         return cam;

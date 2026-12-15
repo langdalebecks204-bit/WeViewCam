@@ -6,166 +6,6 @@
     android:orientation="vertical"
     android:background="@color/surveillance_bg">
 
-    <!-- Top Surveillance Toolbar Container (Two compact rows, no horizontal scrolling needed) -->
-    <LinearLayout
-        android:id="@+id/layout_toolbar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:background="@color/surveillance_card"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        android:paddingTop="4dp"
-        android:paddingBottom="4dp">
-
-        <!-- Row 1: Channel & Split Mode Configuration (5 uniform buttons) -->
-        <LinearLayout
-            android:id="@+id/layout_toolbar_row1"
-            android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <Button
-                android:id="@+id/btn_channel_select"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="@string/select_channel"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:gravity="center"
-                android:ellipsize="end"
-                android:maxLines="1"
-                style="@style/SurveillanceButton" />
-
-            <!-- Hidden spinner kept for compatibility -->
-            <Spinner
-                android:id="@+id/spinner_camera_select"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:visibility="gone" />
-
-            <Button
-                android:id="@+id/btn_toggle_split"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/split_4"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceButton" />
-
-            <Button
-                android:id="@+id/btn_stream_quality"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/stream_sub"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceButton" />
-
-            <Button
-                android:id="@+id/btn_aspect_ratio"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="16:9"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceButton" />
-
-            <Button
-                android:id="@+id/btn_fullscreen"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/fullscreen"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceAccentButton" />
-        </LinearLayout>
-
-        <!-- Row 2: Live Controls & Action Buttons (5 uniform buttons) -->
-        <LinearLayout
-            android:id="@+id/layout_toolbar_row2"
-            android:layout_width="match_parent"
-            android:layout_height="34dp"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <Button
-                android:id="@+id/btn_live_play"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="@string/btn_play"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceAccentButton" />
-
-            <Button
-                android:id="@+id/btn_play_all"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/play_all"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceButton" />
-
-            <Button
-                android:id="@+id/btn_live_snapshot"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/snapshot"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceButton" />
-
-            <Button
-                android:id="@+id/btn_live_record"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/record"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceButton" />
-
-            <Button
-                android:id="@+id/btn_toggle_ptz"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:layout_marginStart="4dp"
-                android:text="@string/ptz_short"
-                android:textSize="12sp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                style="@style/SurveillanceButton" />
-        </LinearLayout>
-    </LinearLayout>
-
     <!-- Video & Controls Body Container (Portrait: vertical, Landscape: horizontal) -->
     <LinearLayout
         android:id="@+id/layout_live_body"
@@ -383,6 +223,196 @@
         </LinearLayout>
     </LinearLayout>
 
+    </LinearLayout>
+
+    <!-- Hidden spinner kept for compatibility -->
+    <Spinner
+        android:id="@+id/spinner_camera_select"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
+
+    <!-- Bottom Surveillance Toolbar Container (Portrait: 2 buttons per row, Landscape: 1 single row) -->
+    <LinearLayout
+        android:id="@+id/layout_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/surveillance_card"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="6dp">
+
+        <!-- Pair 1: Play / Play All -->
+        <LinearLayout
+            android:id="@+id/layout_toolbar_pair1"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <Button
+                android:id="@+id/btn_live_play"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/btn_play"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceAccentButton" />
+
+            <Button
+                android:id="@+id/btn_play_all"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/play_all"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceButton" />
+        </LinearLayout>
+
+        <!-- Pair 2: Split / Stream Quality -->
+        <LinearLayout
+            android:id="@+id/layout_toolbar_pair2"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <Button
+                android:id="@+id/btn_toggle_split"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/split_4"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceButton" />
+
+            <Button
+                android:id="@+id/btn_stream_quality"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/stream_sub"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceButton" />
+        </LinearLayout>
+
+        <!-- Pair 3: Aspect Ratio / Fullscreen -->
+        <LinearLayout
+            android:id="@+id/layout_toolbar_pair3"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <Button
+                android:id="@+id/btn_aspect_ratio"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="16:9"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceButton" />
+
+            <Button
+                android:id="@+id/btn_fullscreen"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/fullscreen"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceAccentButton" />
+        </LinearLayout>
+
+        <!-- Pair 4: Snapshot / Record -->
+        <LinearLayout
+            android:id="@+id/layout_toolbar_pair4"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <Button
+                android:id="@+id/btn_live_snapshot"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/snapshot"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceButton" />
+
+            <Button
+                android:id="@+id/btn_live_record"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/record"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceButton" />
+        </LinearLayout>
+
+        <!-- Pair 5: PTZ -->
+        <LinearLayout
+            android:id="@+id/layout_toolbar_pair5"
+            android:layout_width="match_parent"
+            android:layout_height="32dp"
+            android:layout_marginTop="4dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <Button
+                android:id="@+id/btn_toggle_ptz"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:singleLine="true"
+                android:ellipsize="end"
+                android:text="@string/ptz_short"
+                android:textSize="12sp"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                style="@style/SurveillanceButton" />
+        </LinearLayout>
     </LinearLayout>
 
 </LinearLayout>

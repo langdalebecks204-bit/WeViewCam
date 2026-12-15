@@ -633,7 +633,7 @@ public class DeviceManagementFragment extends Fragment {
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
             DeviceInfo dev = deviceList.get(position);
             holder.tvName.setText(dev.getName() != null ? dev.getName() : dev.getIp());
-            holder.tvProtocol.setText(dev.getProtocol() != null ? dev.getProtocol().getDisplayName() : getString(R.string.unknown_protocol));
+            holder.tvProtocol.setText(dev.getProtocol() != null ? dev.getProtocol().getDisplayName(requireContext()) : getString(R.string.unknown_protocol));
 
             boolean connected = dev.isConnected();
             holder.tvStatus.setText(connected ? R.string.status_online : R.string.status_disconnected);

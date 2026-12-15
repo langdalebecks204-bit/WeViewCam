@@ -41,6 +41,13 @@
     <string name="status_disconnected">未连接</string>
     <string name="default_channel_name">通道 %1$d</string>
     <string name="unknown_protocol">未知协议</string>
+    <string name="proto_hikvision">海康威视 SDK</string>
+    <string name="proto_onvif">ONVIF 国际标准</string>
+    <string name="proto_dahua">大华协议</string>
+    <string name="proto_custom_rtsp">自定义 RTSP</string>
+    <string name="eth_no_dhcp_suffix">169.254.x.x (无DHCP直连)</string>
+    <string name="eth_connected_fmt">Type-C 有线网卡已连接: %1$s (%2$s)</string>
+    <string name="eth_not_detected">未检测到 Type-C 有线网卡（将尝试默认局域网接口）</string>
 
     <!-- Live View -->
     <string name="live_preview">实时视频预览</string>
@@ -234,6 +241,7 @@
     <string name="ch_mgr_subtitle_fmt">设备网络地址: %1$s</string>
     <string name="ch_mgr_tip">提示：未启用的通道在实时预览展开时不显示；支持自定义修改通道名称。</string>
     <string name="ch_mgr_summary_fmt">共 %1$d 个通道 · 已启用 %2$d 个</string>
+    <string name="ch_mgr_summary_default">共 0 个通道 · 已启用 0 个</string>
     <string name="ch_mgr_enable_all">全选启用</string>
     <string name="ch_mgr_enable_online">启用在线</string>
     <string name="ch_mgr_disable_all">全选停用</string>

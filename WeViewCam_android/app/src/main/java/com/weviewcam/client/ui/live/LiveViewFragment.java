@@ -50,8 +50,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
     private static final String MODULE = "LiveView";
 
     private LinearLayout layoutToolbar;
-    private View layoutToolbarRow1;
-    private View layoutToolbarRow2;
+    private View[] toolbarPairs;
     private LinearLayout layoutLiveBody;
     private View videoContainer;
     private View gridLayout4;
@@ -175,8 +174,13 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
     private void initViews(View root) {
         layoutToolbar = root.findViewById(R.id.layout_toolbar);
-        layoutToolbarRow1 = root.findViewById(R.id.layout_toolbar_row1);
-        layoutToolbarRow2 = root.findViewById(R.id.layout_toolbar_row2);
+        toolbarPairs = new View[]{
+                root.findViewById(R.id.layout_toolbar_pair1),
+                root.findViewById(R.id.layout_toolbar_pair2),
+                root.findViewById(R.id.layout_toolbar_pair3),
+                root.findViewById(R.id.layout_toolbar_pair4),
+                root.findViewById(R.id.layout_toolbar_pair5)
+        };
         layoutLiveBody = root.findViewById(R.id.layout_live_body);
         videoContainer = root.findViewById(R.id.video_container);
         gridLayout4 = root.findViewById(R.id.grid_layout_4);
@@ -186,7 +190,7 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
         viewports[2] = root.findViewById(R.id.viewport_2);
         viewports[3] = root.findViewById(R.id.viewport_3);
 
-        btnChannelSelect = root.findViewById(R.id.btn_channel_select);
+        btnChannelSelect = null;
         btnLivePlay = root.findViewById(R.id.btn_live_play);
         btnPlayAll = root.findViewById(R.id.btn_play_all);
         btnToggleSplit = root.findViewById(R.id.btn_toggle_split);
@@ -448,9 +452,11 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
 
     @SuppressLint("ClickableViewAccessibility")
     private void setupListeners() {
-        btnChannelSelect.setOnClickListener(v -> {
-            showChannelPickerDialog(activeViewport);
-        });
+        if (btnChannelSelect != null) {
+            btnChannelSelect.setOnClickListener(v -> {
+                showChannelPickerDialog(activeViewport);
+            });
+        }
 
         btnPlayAll.setOnClickListener(v -> togglePlayAll());
 
@@ -844,23 +850,28 @@ public class LiveViewFragment extends Fragment implements MainActivity.FullScree
             return;
         }
 
-        if (layoutToolbar != null && layoutToolbarRow1 != null && layoutToolbarRow2 != null) {
+        if (layoutToolbar != null && toolbarPairs != null) {
             if (isLandscape) {
                 layoutToolbar.setOrientation(LinearLayout.HORIZONTAL);
-                LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, dpToPx(34), 1.0f);
-                layoutToolbarRow1.setLayoutParams(p1);
-                LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(0, dpToPx(34), 1.0f);
-                p2.setMarginStart(dpToPx(8));
-                p2.topMargin = 0;
-                layoutToolbarRow2.setLayoutParams(p2);
+                float[] weights = new float[]{2.0f, 2.0f, 2.0f, 2.0f, 1.0f};
+                for (int i = 0; i < toolbarPairs.length; i++) {
+                    View pair = toolbarPairs[i];
+                    if (pair == null) continue;
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dpToPx(32), weights[i]);
+                    lp.topMargin = 0;
+                    lp.setMarginStart(i > 0 ? dpToPx(4) : 0);
+                    pair.setLayoutParams(lp);
+                }
             } else {
                 layoutToolbar.setOrientation(LinearLayout.VERTICAL);
-                LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(34));
-                layoutToolbarRow1.setLayoutParams(p1);
-                LinearLayout.LayoutParams p2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(34));
-                p2.topMargin = dpToPx(4);
-                p2.setMarginStart(0);
-                layoutToolbarRow2.setLayoutParams(p2);
+                for (int i = 0; i < toolbarPairs.length; i++) {
+                    View pair = toolbarPairs[i];
+                    if (pair == null) continue;
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dpToPx(32));
+                    lp.topMargin = i > 0 ? dpToPx(4) : 0;
+                    lp.setMarginStart(0);
+                    pair.setLayoutParams(lp);
+                }
             }
         }
 
