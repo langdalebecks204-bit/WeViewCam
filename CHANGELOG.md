@@ -4,6 +4,15 @@
 
 ---
 
+## [Android v26.12.007 · 局域网发现筛选、双通道 NVR 挂载与深色弹窗修复] - 2026-12-25
+
+1. **搜索与多维筛选**：`LanDiscoveryDialog` 新增关键词搜索（IP / 端口 / 型号 / MAC / 序列号 / 来源）、品牌下拉筛选（全部 / 海康 / 大华 / ONVIF）及激活状态筛选（全部 / 未激活 / 已激活），“全选”仅作用于当前筛选后的可见设备。
+2. **双通道/多通道海康相机挂载 NVR**：`LanDeviceDiscoveryManager.mountCamerasToNvr()` 新增 `probeHikvisionCameraChannels()`（`NET_DVR_Login_V40` + `devInfo.read()`），在同一 NVR 分组内复用同一个 `struIPDevInfo` 槽位挂载全部通道。
+3. **深色弹窗配色修复**：新增 `DarkAlertDialog` 主题与 `item_spinner_dark.xml` 下拉样式，统一修复激活及其他 5 个弹窗的“白框白字”问题。
+
+
+---
+
 ## [Windows / Ubuntu v26.12.005] - 2026-12-14
 
 1. **桌面端中英文双语国际化（i18n）支持（Ubuntu & Windows）**：

@@ -685,9 +685,20 @@ public class LanDeviceDiscoveryManager {
             int groupNum = Math.max(1, firstCfg.dwGroupNum > 0 ? firstCfg.dwGroupNum : (firstCfg.dwDChanNum + 63) / 64);
             int totalDChan = firstCfg.dwDChanNum;
             int mountedCount = 0;
+            int mountedDevCount = 0;
             StringBuilder report = new StringBuilder();
             int camIdx = 0;
 
+            // Pre-probe channel counts for Hikvision IPCs (supports dual-lens / multi-channel cameras)
+            int[] startChans = new int[cameras.size()];
+            int[] chanCounts = new int[cameras.size()];
+            for (int i = 0; i < cameras.size(); i++) {
+                int[] chInfo = probeHikvisionCameraChannels(cameras.get(i), camUser, camPass);
+                startChans[i] = chInfo[0];
+                chanCounts[i] = chInfo[1];
+            }
+
+            int curOffset = 0;
             for (int g = 0; g < groupNum && camIdx < cameras.size(); g++) {
                 NET_DVR_IPPARACFG_V40 cfg = (g == 0) ? firstCfg : new NET_DVR_IPPARACFG_V40();
                 if (g > 0 && !HCNetSDK.getInstance().NET_DVR_GetDVRConfig(nvrUserId, HCNetSDK.NET_DVR_GET_IPPARACFG_V40, g, cfg)) {
@@ -706,6 +717,8 @@ public class LanDeviceDiscoveryManager {
                 }
 
                 boolean groupDirty = false;
+                int curGroupIpId = -1;
+                int curGroupCamIdx = -1;
                 int maxSlots = Math.min(64, cfg.struIPChanInfo.length);
                 for (int slot = 0; slot < maxSlots && camIdx < cameras.size(); slot++) {
                     int globalIdx = g * 64 + slot;
@@ -714,28 +727,48 @@ public class LanDeviceDiscoveryManager {
                     NET_DVR_IPCHANINFO ch = cfg.struIPChanInfo[slot];
                     if (ch == null || ch.byEnable != 0) continue;
 
-                    // Find a free IPDevInfo slot (treat disabled or 0.0.0.0 / unused IPID as free)
-                    int freeDevIdx = findFreeIpDevSlot(cfg.struIPDevInfo, usedIpIds);
-                    if (freeDevIdx < 0) break;
+                    DiscoveredCamera cam = cameras.get(camIdx);
+                    if (curGroupCamIdx != camIdx || curGroupIpId <= 0) {
+                        // Allocate one IPDevInfo slot per camera in this group and reuse it across all channels of the camera
+                        int freeDevIdx = findFreeIpDevSlot(cfg.struIPDevInfo, usedIpIds);
+                        if (freeDevIdx < 0) break;
 
-                    DiscoveredCamera cam = cameras.get(camIdx++);
-                    NET_DVR_IPDEVINFO_V31 dev = cfg.struIPDevInfo[freeDevIdx];
-                    dev.byEnable = 1;
-                    dev.byProType = (byte) (cam.protocol == ProtocolType.ONVIF ? 5 : 0);
-                    copyToCBytes(camUser, dev.sUserName);
-                    copyToCBytes(camPass, dev.sPassword);
-                    copyToCBytes(cam.ip, dev.struIP.sIpV4);
-                    dev.wDVRPort = cam.port > 0 ? cam.port : (cam.protocol == ProtocolType.ONVIF ? 80 : 8000);
+                        NET_DVR_IPDEVINFO_V31 dev = cfg.struIPDevInfo[freeDevIdx];
+                        dev.byEnable = 1;
+                        dev.byProType = (byte) (cam.protocol == ProtocolType.ONVIF ? 5 : 0);
+                        copyToCBytes(camUser, dev.sUserName);
+                        copyToCBytes(camPass, dev.sPassword);
+                        copyToCBytes(cam.ip, dev.struIP.sIpV4);
+                        dev.wDVRPort = cam.port > 0 ? cam.port : (cam.protocol == ProtocolType.ONVIF ? 80 : 8000);
 
+                        curGroupIpId = freeDevIdx + 1;
+                        curGroupCamIdx = camIdx;
+                        usedIpIds.add(curGroupIpId);
+                    }
+
+                    int remoteChNo = startChans[camIdx] + curOffset;
                     ch.byEnable = 1;
-                    ch.byIPID = (byte) (freeDevIdx + 1);
-                    ch.byChannel = 1;
-                    usedIpIds.add(freeDevIdx + 1);
+                    ch.byIPID = (byte) curGroupIpId;
+                    ch.byChannel = (byte) remoteChNo;
                     groupDirty = true;
 
                     int dChanNo = firstCfg.dwStartDChan + globalIdx;
-                    report.append("D").append(globalIdx + 1).append(" (ch").append(dChanNo).append(") <- ").append(cam.ip).append("\n");
+                    report.append("D").append(globalIdx + 1)
+                            .append(" (ch").append(dChanNo).append(") <- ").append(cam.ip);
+                    if (chanCounts[camIdx] > 1) {
+                        report.append(" [ch").append(remoteChNo).append("]");
+                    }
+                    report.append("\n");
                     mountedCount++;
+
+                    curOffset++;
+                    if (curOffset >= chanCounts[camIdx]) {
+                        mountedDevCount++;
+                        camIdx++;
+                        curOffset = 0;
+                        curGroupIpId = -1;
+                        curGroupCamIdx = -1;
+                    }
                 }
 
                 if (groupDirty) {
@@ -753,14 +786,66 @@ public class LanDeviceDiscoveryManager {
             if (mountedCount == 0) {
                 return new OperationResult(false, t("未找到空闲 NVR 通道槽位", "No free NVR channel slot found"));
             }
-            return new OperationResult(true, t("成功挂载 " + mountedCount + " 路相机到 NVR:\n" + report.toString().trim(),
-                    "Mounted " + mountedCount + " camera(s) to NVR:\n" + report.toString().trim()));
+            if (curOffset > 0 && camIdx < cameras.size()) {
+                mountedDevCount++;
+            }
+            return new OperationResult(true, t(
+                    "成功挂载 " + mountedDevCount + " 台设备 / " + mountedCount + " 路通道到 NVR:\n" + report.toString().trim(),
+                    "Mounted " + mountedDevCount + " device(s) / " + mountedCount + " channel(s) to NVR:\n" + report.toString().trim()));
         } finally {
             if (nvrUserId >= 0) {
                 HCNetSDKJNAInstance.getInstance().NET_DVR_Logout(nvrUserId);
             }
             if (boundProcess && ethHelper != null) {
                 ethHelper.bindProcessToEthernet(false);
+            }
+        }
+    }
+
+    /**
+     * Probe a Hikvision camera's channel count (for dual-lens / multi-channel IPCs).
+     * Returns {startChan, chanCount}; falls back to {1, 1} for ONVIF/unreachable devices.
+     */
+    private int[] probeHikvisionCameraChannels(DiscoveredCamera cam, String camUser, String camPass) {
+        if (cam == null || cam.protocol != ProtocolType.HIKVISION) {
+            return new int[]{1, 1};
+        }
+        int camUid = -1;
+        try {
+            HCNetSDK.getInstance().NET_DVR_Init();
+            HCNetSDKByJNA.NET_DVR_USER_LOGIN_INFO loginInfo = new HCNetSDKByJNA.NET_DVR_USER_LOGIN_INFO();
+            copyToCBytes(cam.ip, loginInfo.sDeviceAddress);
+            copyToCBytes(camUser != null && !camUser.isEmpty() ? camUser : "admin", loginInfo.sUserName);
+            copyToCBytes(camPass != null ? camPass : "", loginInfo.sPassword);
+            loginInfo.wPort = (short) (cam.port > 0 ? cam.port : 8000);
+            HCNetSDKByJNA.NET_DVR_DEVICEINFO_V40 devInfo = new HCNetSDKByJNA.NET_DVR_DEVICEINFO_V40();
+            loginInfo.write();
+            camUid = HCNetSDKJNAInstance.getInstance().NET_DVR_Login_V40(loginInfo.getPointer(), devInfo.getPointer());
+            if (camUid < 0) {
+                int err = HCNetSDKJNAInstance.getInstance().NET_DVR_GetLastError();
+                log(t("[NVR] 探测相机通道数失败(" + cam.ip + ", err=" + err + ")，默认按 1 路挂载",
+                        "[NVR] Failed to probe camera channels (" + cam.ip + ", err=" + err + "), defaulting to 1"));
+                return new int[]{1, 1};
+            }
+            devInfo.read();
+            int analogChans = devInfo.struDeviceV30.byChanNum & 0xFF;
+            int startChan = (devInfo.struDeviceV30.byStartChan & 0xFF) > 0 ? (devInfo.struDeviceV30.byStartChan & 0xFF) : 1;
+            int ipChans = (devInfo.struDeviceV30.byIPChanNum & 0xFF) + ((devInfo.struDeviceV30.byHighDChanNum & 0xFF) * 256);
+            int count = analogChans >= 1 ? Math.min(analogChans, 16) : 1;
+            log(t("[NVR] 探测相机 " + cam.ip + " 通道: byChanNum=" + analogChans
+                            + " byStartChan=" + startChan + " ipChans=" + ipChans + " -> 挂载 " + count + " 路",
+                    "[NVR] Probed " + cam.ip + " channels: byChanNum=" + analogChans
+                            + " byStartChan=" + startChan + " ipChans=" + ipChans + " -> mounting " + count));
+            return new int[]{startChan, count};
+        } catch (Throwable t) {
+            log(t("[NVR] 探测相机通道异常(" + cam.ip + "): " + t.getMessage(),
+                    "[NVR] Probe camera channels error (" + cam.ip + "): " + t.getMessage()));
+            return new int[]{1, 1};
+        } finally {
+            if (camUid >= 0) {
+                try {
+                    HCNetSDKJNAInstance.getInstance().NET_DVR_Logout(camUid);
+                } catch (Throwable ignored) {}
             }
         }
     }

@@ -90,6 +90,47 @@
         android:textColor="@color/text_secondary"
         android:textSize="11sp" />
 
+    <!-- Search & Filter Bar -->
+    <EditText
+        android:id="@+id/edt_lan_search"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="6dp"
+        android:background="@color/surveillance_bg"
+        android:hint="@string/lan_disc_search_hint"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:singleLine="true"
+        android:textColor="@color/text_primary"
+        android:textColorHint="@color/text_secondary"
+        android:textSize="12sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+
+        <Spinner
+            android:id="@+id/sp_lan_filter_brand"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:background="@color/surveillance_card_alt"
+            android:popupBackground="@color/surveillance_card" />
+
+        <Spinner
+            android:id="@+id/sp_lan_filter_status"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:background="@color/surveillance_card_alt"
+            android:popupBackground="@color/surveillance_card" />
+    </LinearLayout>
+
     <!-- Batch Action Bar -->
     <LinearLayout
         android:layout_width="match_parent"

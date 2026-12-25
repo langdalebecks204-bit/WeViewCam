@@ -6,10 +6,13 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -65,14 +68,19 @@ public class LanDiscoveryDialog extends Dialog {
     private Button btnMountNvr;
     private ProgressBar pbScanning;
     private TextView tvScanHint;
+    private EditText edtSearch;
+    private Spinner spFilterBrand;
+    private Spinner spFilterStatus;
     private RecyclerView recyclerView;
     private ScrollView scrollLog;
     private TextView tvDiagLog;
 
+    private final List<DiscoveredCamera> allCameras = new ArrayList<>();
     private final List<DiscoveredCamera> cameras = new ArrayList<>();
     private final Set<String> selectedKeys = new HashSet<>();
     private final StringBuilder logBuffer = new StringBuilder();
     private CameraAdapter adapter;
+    private boolean updatingSelectAll = false;
 
     public LanDiscoveryDialog(@NonNull Context context, OnDeviceImportedListener importedListener) {
         super(context);
@@ -101,9 +109,14 @@ public class LanDiscoveryDialog extends Dialog {
         btnMountNvr = findViewById(R.id.btn_lan_mount_nvr);
         pbScanning = findViewById(R.id.pb_lan_scanning);
         tvScanHint = findViewById(R.id.tv_lan_scan_hint);
+        edtSearch = findViewById(R.id.edt_lan_search);
+        spFilterBrand = findViewById(R.id.sp_lan_filter_brand);
+        spFilterStatus = findViewById(R.id.sp_lan_filter_status);
         recyclerView = findViewById(R.id.recycler_lan_devices);
         scrollLog = findViewById(R.id.scroll_lan_log);
         tvDiagLog = findViewById(R.id.tv_lan_diag_log);
+
+        setupFilters();
 
         discoveryManager.setLogListener(this::appendDiagLog);
 
@@ -113,11 +126,10 @@ public class LanDiscoveryDialog extends Dialog {
         btnMountNvr.setOnClickListener(v -> showMountNvrDialog());
 
         chkSelectAll.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            selectedKeys.clear();
-            if (isChecked) {
-                for (DiscoveredCamera cam : cameras) {
-                    selectedKeys.add(cam.getUniqueKey());
-                }
+            if (updatingSelectAll) return;
+            for (DiscoveredCamera cam : cameras) {
+                if (isChecked) selectedKeys.add(cam.getUniqueKey());
+                else selectedKeys.remove(cam.getUniqueKey());
             }
             adapter.notifyDataSetChanged();
         });
@@ -164,6 +176,135 @@ public class LanDiscoveryDialog extends Dialog {
         return sel;
     }
 
+    private void setupFilters() {
+        String[] brands = new String[]{
+                getContext().getString(R.string.lan_disc_filter_brand_all),
+                getContext().getString(R.string.lan_disc_filter_brand_hik),
+                getContext().getString(R.string.lan_disc_filter_brand_dahua),
+                getContext().getString(R.string.lan_disc_filter_brand_onvif)
+        };
+        ArrayAdapter<String> brandAdapter = new ArrayAdapter<>(getContext(), R.layout.item_spinner_dark, brands);
+        brandAdapter.setDropDownViewResource(R.layout.item_spinner_dark);
+        spFilterBrand.setAdapter(brandAdapter);
+
+        String[] statuses = new String[]{
+                getContext().getString(R.string.lan_disc_filter_status_all),
+                getContext().getString(R.string.lan_disc_filter_status_unactivated),
+                getContext().getString(R.string.lan_disc_filter_status_activated)
+        };
+        ArrayAdapter<String> statusAdapter = new ArrayAdapter<>(getContext(), R.layout.item_spinner_dark, statuses);
+        statusAdapter.setDropDownViewResource(R.layout.item_spinner_dark);
+        spFilterStatus.setAdapter(statusAdapter);
+
+        AdapterView.OnItemSelectedListener listener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                applyFilters();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+                applyFilters();
+            }
+        };
+        spFilterBrand.setOnItemSelectedListener(listener);
+        spFilterStatus.setOnItemSelectedListener(listener);
+
+        edtSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                applyFilters();
+            }
+        });
+    }
+
+    private void applyFilters() {
+        String query = edtSearch != null && edtSearch.getText() != null
+                ? edtSearch.getText().toString().trim().toLowerCase(java.util.Locale.US)
+                : "";
+        int brandPos = spFilterBrand != null ? spFilterBrand.getSelectedItemPosition() : 0;
+        int statusPos = spFilterStatus != null ? spFilterStatus.getSelectedItemPosition() : 0;
+
+        cameras.clear();
+        for (DiscoveredCamera cam : allCameras) {
+            if (brandPos == 1 && cam.protocol != ProtocolType.HIKVISION) continue;
+            if (brandPos == 2 && cam.protocol != ProtocolType.DAHUA) continue;
+            if (brandPos == 3 && cam.protocol != ProtocolType.ONVIF) continue;
+
+            if (statusPos == 1 && cam.activated) continue;
+            if (statusPos == 2 && !cam.activated) continue;
+
+            if (!query.isEmpty()) {
+                String hay = (cam.ip + " " + cam.port + " " + cam.model + " "
+                        + cam.mac + " " + cam.serialNumber + " " + cam.discoverySource)
+                        .toLowerCase(java.util.Locale.US);
+                if (!hay.contains(query)) continue;
+            }
+            cameras.add(cam);
+        }
+
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
+        syncSelectAllCheckbox();
+        if (!allCameras.isEmpty()) {
+            if (cameras.size() == allCameras.size()) {
+                tvScanHint.setText(getContext().getString(R.string.lan_disc_scan_done, allCameras.size()));
+            } else {
+                tvScanHint.setText(getContext().getString(
+                        R.string.lan_disc_scan_filtered_fmt, cameras.size(), allCameras.size()));
+            }
+        }
+    }
+
+    private void syncSelectAllCheckbox() {
+        if (chkSelectAll == null) return;
+        updatingSelectAll = true;
+        boolean allChecked = !cameras.isEmpty();
+        for (DiscoveredCamera cam : cameras) {
+            if (!selectedKeys.contains(cam.getUniqueKey())) {
+                allChecked = false;
+                break;
+            }
+        }
+        chkSelectAll.setChecked(allChecked);
+        updatingSelectAll = false;
+    }
+
+    private EditText createStyledEditText(int hintRes, boolean isPassword) {
+        float d = getContext().getResources().getDisplayMetrics().density;
+        EditText edt = new EditText(getContext());
+        edt.setHint(hintRes);
+        edt.setSingleLine(true);
+        edt.setTextColor(ContextCompat.getColor(getContext(), R.color.text_primary));
+        edt.setHintTextColor(ContextCompat.getColor(getContext(), R.color.text_secondary));
+        edt.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surveillance_bg));
+        edt.setPadding((int) (12 * d), (int) (10 * d), (int) (12 * d), (int) (10 * d));
+        if (isPassword) {
+            edt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        }
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = (int) (6 * d);
+        lp.bottomMargin = (int) (2 * d);
+        edt.setLayoutParams(lp);
+        return edt;
+    }
+
+    private LinearLayout createDialogContainer() {
+        float d = getContext().getResources().getDisplayMetrics().density;
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding((int) (18 * d), (int) (10 * d), (int) (18 * d), (int) (4 * d));
+        return box;
+    }
+
     private void startScan() {
         btnScan.setEnabled(false);
         pbScanning.setVisibility(View.VISIBLE);
@@ -176,25 +317,25 @@ public class LanDiscoveryDialog extends Dialog {
             mainHandler.post(() -> {
                 pbScanning.setVisibility(View.GONE);
                 btnScan.setEnabled(true);
-                cameras.clear();
-                cameras.addAll(res);
+                allCameras.clear();
+                allCameras.addAll(res);
                 selectedKeys.clear();
-                chkSelectAll.setChecked(false);
-                adapter.notifyDataSetChanged();
-                tvScanHint.setText(getContext().getString(R.string.lan_disc_scan_done, cameras.size()));
+                applyFilters();
+                if (allCameras.isEmpty()) {
+                    tvScanHint.setText(getContext().getString(R.string.lan_disc_scan_done, 0));
+                }
             });
         });
     }
 
     private void showActivateDialog(DiscoveredCamera cam) {
-        EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint(R.string.lan_disc_set_admin_pwd_hint);
-        edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        edtPwd.setTextColor(ContextCompat.getColor(getContext(), R.color.text_primary));
+        LinearLayout box = createDialogContainer();
+        EditText edtPwd = createStyledEditText(R.string.lan_disc_set_admin_pwd_hint, true);
+        box.addView(edtPwd);
 
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), R.style.DarkAlertDialog)
                 .setTitle(getContext().getString(R.string.lan_disc_activate_title, cam.ip))
-                .setView(edtPwd)
+                .setView(box)
                 .setPositiveButton(R.string.lan_disc_activate_btn, (d, w) -> {
                     String pwd = edtPwd.getText() != null ? edtPwd.getText().toString() : "";
                     pbScanning.setVisibility(View.VISIBLE);
@@ -205,7 +346,7 @@ public class LanDiscoveryDialog extends Dialog {
                         mainHandler.post(() -> {
                             pbScanning.setVisibility(View.GONE);
                             Toast.makeText(getContext(), r.message, Toast.LENGTH_LONG).show();
-                            adapter.notifyDataSetChanged();
+                            applyFilters();
                         });
                     });
                 })
@@ -214,31 +355,24 @@ public class LanDiscoveryDialog extends Dialog {
     }
 
     private void showModifyIpDialog(DiscoveredCamera cam) {
-        LinearLayout box = new LinearLayout(getContext());
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(36, 16, 36, 8);
+        LinearLayout box = createDialogContainer();
 
-        EditText edtIp = new EditText(getContext());
-        edtIp.setHint(R.string.lan_disc_new_ip_hint);
+        EditText edtIp = createStyledEditText(R.string.lan_disc_new_ip_hint, false);
         edtIp.setText(cam.ip);
         box.addView(edtIp);
 
-        EditText edtMask = new EditText(getContext());
-        edtMask.setHint(R.string.lan_disc_netmask_hint);
+        EditText edtMask = createStyledEditText(R.string.lan_disc_netmask_hint, false);
         edtMask.setText(cam.subnetMask.isEmpty() ? "255.255.255.0" : cam.subnetMask);
         box.addView(edtMask);
 
-        EditText edtGw = new EditText(getContext());
-        edtGw.setHint(R.string.lan_disc_gateway_hint);
+        EditText edtGw = createStyledEditText(R.string.lan_disc_gateway_hint, false);
         edtGw.setText(cam.gateway);
         box.addView(edtGw);
 
-        EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint(R.string.lan_disc_admin_pwd_hint);
-        edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText edtPwd = createStyledEditText(R.string.lan_disc_admin_pwd_hint, true);
         box.addView(edtPwd);
 
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), R.style.DarkAlertDialog)
                 .setTitle(getContext().getString(R.string.lan_disc_modify_ip_title, cam.mac))
                 .setView(box)
                 .setPositiveButton(R.string.lan_disc_save_apply, (d, w) -> {
@@ -254,7 +388,7 @@ public class LanDiscoveryDialog extends Dialog {
                         mainHandler.post(() -> {
                             pbScanning.setVisibility(View.GONE);
                             Toast.makeText(getContext(), r.message, Toast.LENGTH_LONG).show();
-                            adapter.notifyDataSetChanged();
+                            applyFilters();
                         });
                     });
                 })
@@ -268,31 +402,24 @@ public class LanDiscoveryDialog extends Dialog {
             Toast.makeText(getContext(), R.string.lan_disc_select_batch_ip, Toast.LENGTH_SHORT).show();
             return;
         }
-        LinearLayout box = new LinearLayout(getContext());
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(36, 16, 36, 8);
+        LinearLayout box = createDialogContainer();
 
-        EditText edtStartIp = new EditText(getContext());
-        edtStartIp.setHint(R.string.lan_disc_start_ip_hint);
+        EditText edtStartIp = createStyledEditText(R.string.lan_disc_start_ip_hint, false);
         edtStartIp.setText(sel.get(0).ip);
         box.addView(edtStartIp);
 
-        EditText edtMask = new EditText(getContext());
-        edtMask.setHint(R.string.lan_disc_netmask_hint);
+        EditText edtMask = createStyledEditText(R.string.lan_disc_netmask_hint, false);
         edtMask.setText("255.255.255.0");
         box.addView(edtMask);
 
-        EditText edtGw = new EditText(getContext());
-        edtGw.setHint(R.string.lan_disc_gateway_hint);
+        EditText edtGw = createStyledEditText(R.string.lan_disc_gateway_hint, false);
         edtGw.setText(sel.get(0).gateway);
         box.addView(edtGw);
 
-        EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint(R.string.lan_disc_unified_pwd_hint);
-        edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText edtPwd = createStyledEditText(R.string.lan_disc_unified_pwd_hint, true);
         box.addView(edtPwd);
 
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), R.style.DarkAlertDialog)
                 .setTitle(getContext().getString(R.string.lan_disc_batch_ip_title, sel.size()))
                 .setView(box)
                 .setPositiveButton(R.string.lan_disc_start_batch_modify, (d, w) -> {
@@ -308,7 +435,7 @@ public class LanDiscoveryDialog extends Dialog {
                         mainHandler.post(() -> {
                             pbScanning.setVisibility(View.GONE);
                             Toast.makeText(getContext(), r.message, Toast.LENGTH_LONG).show();
-                            adapter.notifyDataSetChanged();
+                            applyFilters();
                         });
                     });
                 })
@@ -317,14 +444,14 @@ public class LanDiscoveryDialog extends Dialog {
     }
 
     private void showFactoryResetDialog(DiscoveredCamera cam) {
-        EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint(R.string.lan_disc_admin_pwd_hint);
-        edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        LinearLayout box = createDialogContainer();
+        EditText edtPwd = createStyledEditText(R.string.lan_disc_admin_pwd_hint, true);
+        box.addView(edtPwd);
 
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), R.style.DarkAlertDialog)
                 .setTitle(getContext().getString(R.string.lan_disc_reset_title, cam.ip))
                 .setMessage(R.string.lan_disc_reset_msg)
-                .setView(edtPwd)
+                .setView(box)
                 .setPositiveButton(R.string.lan_disc_reset_confirm, (d, w) -> {
                     String pwd = edtPwd.getText() != null ? edtPwd.getText().toString() : "";
                     pbScanning.setVisibility(View.VISIBLE);
@@ -361,25 +488,24 @@ public class LanDiscoveryDialog extends Dialog {
             return;
         }
 
-        LinearLayout box = new LinearLayout(getContext());
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(36, 16, 36, 8);
+        LinearLayout box = createDialogContainer();
 
         Spinner spNvr = new Spinner(getContext());
-        spNvr.setAdapter(new ArrayAdapter<>(getContext(), android.R.layout.simple_spinner_dropdown_item, nvrLabels));
+        ArrayAdapter<String> nvrAdapter = new ArrayAdapter<>(getContext(), R.layout.item_spinner_dark, nvrLabels);
+        nvrAdapter.setDropDownViewResource(R.layout.item_spinner_dark);
+        spNvr.setAdapter(nvrAdapter);
+        spNvr.setBackgroundColor(ContextCompat.getColor(getContext(), R.color.surveillance_card_alt));
+        spNvr.setPopupBackgroundResource(R.color.surveillance_card);
         box.addView(spNvr);
 
-        EditText edtUser = new EditText(getContext());
-        edtUser.setHint(R.string.lan_disc_cam_user_hint);
+        EditText edtUser = createStyledEditText(R.string.lan_disc_cam_user_hint, false);
         edtUser.setText("admin");
         box.addView(edtUser);
 
-        EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint(R.string.lan_disc_cam_pwd_hint);
-        edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText edtPwd = createStyledEditText(R.string.lan_disc_cam_pwd_hint, true);
         box.addView(edtPwd);
 
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), R.style.DarkAlertDialog)
                 .setTitle(getContext().getString(R.string.lan_disc_mount_title, sel.size()))
                 .setView(box)
                 .setPositiveButton(R.string.lan_disc_mount_confirm, (d, w) -> {
@@ -398,7 +524,7 @@ public class LanDiscoveryDialog extends Dialog {
                                 discoveryManager.mountCamerasToNvr(helper, targetNvr, sel, finalCamUser, camPass);
                         mainHandler.post(() -> {
                             pbScanning.setVisibility(View.GONE);
-                            new AlertDialog.Builder(getContext())
+                            new AlertDialog.Builder(getContext(), R.style.DarkAlertDialog)
                                     .setTitle(r.success ? R.string.lan_disc_mount_done : R.string.lan_disc_mount_fail)
                                     .setMessage(r.message)
                                     .setPositiveButton(R.string.ok, null)
@@ -411,26 +537,20 @@ public class LanDiscoveryDialog extends Dialog {
     }
 
     private void importToDeviceManager(DiscoveredCamera cam) {
-        LinearLayout box = new LinearLayout(getContext());
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(36, 16, 36, 8);
+        LinearLayout box = createDialogContainer();
 
-        EditText edtName = new EditText(getContext());
-        edtName.setHint(R.string.device_name);
+        EditText edtName = createStyledEditText(R.string.device_name, false);
         edtName.setText((cam.model.isEmpty() ? cam.discoverySource : cam.model) + " (" + cam.ip + ")");
         box.addView(edtName);
 
-        EditText edtUser = new EditText(getContext());
-        edtUser.setHint(R.string.username_short);
+        EditText edtUser = createStyledEditText(R.string.username_short, false);
         edtUser.setText("admin");
         box.addView(edtUser);
 
-        EditText edtPwd = new EditText(getContext());
-        edtPwd.setHint(R.string.lan_disc_admin_pwd_hint);
-        edtPwd.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        EditText edtPwd = createStyledEditText(R.string.lan_disc_admin_pwd_hint, true);
         box.addView(edtPwd);
 
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), R.style.DarkAlertDialog)
                 .setTitle(getContext().getString(R.string.lan_disc_import_title, cam.ip, cam.port))
                 .setView(box)
                 .setPositiveButton(R.string.add, (d, w) -> {
@@ -515,6 +635,7 @@ public class LanDiscoveryDialog extends Dialog {
             h.chkSelect.setOnCheckedChangeListener((btn, isChecked) -> {
                 if (isChecked) selectedKeys.add(key);
                 else selectedKeys.remove(key);
+                syncSelectAllCheckbox();
             });
 
             String stateStr = getContext().getString(cam.activated ? R.string.lan_disc_activated : R.string.lan_disc_unactivated);

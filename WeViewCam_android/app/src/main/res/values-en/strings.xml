@@ -308,4 +308,13 @@
     <string name="lan_disc_activated">Activated</string>
     <string name="lan_disc_unactivated">Unactivated</string>
     <string name="lan_disc_sub_fmt">Model: %1$s | %2$s | MAC: %3$s</string>
+    <string name="lan_disc_search_hint">Search IP / model / MAC / SN</string>
+    <string name="lan_disc_filter_brand_all">All Brands</string>
+    <string name="lan_disc_filter_brand_hik">Hikvision</string>
+    <string name="lan_disc_filter_brand_dahua">Dahua</string>
+    <string name="lan_disc_filter_brand_onvif">ONVIF</string>
+    <string name="lan_disc_filter_status_all">All Status</string>
+    <string name="lan_disc_filter_status_unactivated">Unactivated</string>
+    <string name="lan_disc_filter_status_activated">Activated</string>
+    <string name="lan_disc_scan_filtered_fmt">Showing %1$d of %2$d device(s)</string>
 </resources>
